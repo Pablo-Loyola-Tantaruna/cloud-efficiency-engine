@@ -19,6 +19,17 @@ The goal is simple:
 
 ---
 
+## Try the synthetic demo
+
+Run `go run ./cmd/demo` for an illustrative workload analysis using
+synthetic Prometheus data and the existing analysis API. No Kubernetes
+cluster or cloud credentials are required.
+
+See [the synthetic demo guide](docs/synthetic-demo.md) for the report,
+metrics, and test commands.
+
+---
+
 ## 🎯 Problem
 
 Cloud infrastructure becomes increasingly difficult to optimize as systems grow.
