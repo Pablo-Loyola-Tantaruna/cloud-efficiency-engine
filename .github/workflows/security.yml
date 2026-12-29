@@ -39,16 +39,21 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26.6"
+          go-version: "1.26.12"
           cache: true
+      - name: Test SARIF normalization
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_normalize_govulncheck_sarif.py'
       - name: Run govulncheck report
         shell: bash
         run: |
-          go run golang.org/x/vuln/cmd/govulncheck@latest \
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 \
             -format sarif \
-            ./... > govulncheck.sarif
+            ./... > govulncheck.raw.sarif
+          # SARIF requires unique stack objects per result. Retain all distinct stacks and findings.
+          python3 -B .github/scripts/normalize_govulncheck_sarif.py \
+            govulncheck.raw.sarif govulncheck.sarif
       - name: Upload govulncheck results
-        if: always() && hashFiles('govulncheck.sarif') != ''
+        if: success() && hashFiles('govulncheck.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: govulncheck.sarif
