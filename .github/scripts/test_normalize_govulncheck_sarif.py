@@ -91,21 +91,44 @@ class NormalizeTest(unittest.TestCase):
                     normalize(invalid)
 
     def test_command_line_and_idempotence(self):
-        script = Path(__file__).with_name("normalize_govulncheck_sarif.py")
+        script = Path(__file__).resolve().with_name("normalize_govulncheck_sarif.py")
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "raw.sarif"
-            target = Path(directory) / "normalized.sarif"
-            again = Path(directory) / "again.sarif"
+            source = Path(directory) / "govulncheck.raw.sarif"
+            target = Path(directory) / "govulncheck.sarif"
             original = report(run({"stacks": [stack(1), stack(1), stack(2)]}))
             source.write_text(json.dumps(original), encoding="utf-8")
-            subprocess.run([sys.executable, script, source, target], check=True)
+            subprocess.run([sys.executable, script], cwd=directory, check=True)
             expected = report(run({"stacks": [stack(1), stack(2)]}))
             self.assertEqual(json.loads(target.read_text()), expected)
-            subprocess.run([sys.executable, script, target, again], check=True)
-            self.assertEqual(target.read_bytes(), again.read_bytes())
+            first_output = target.read_bytes()
+            source.write_bytes(first_output)
+            subprocess.run([sys.executable, script], cwd=directory, check=True)
+            self.assertEqual(target.read_bytes(), first_output)
+
+    def test_fixed_cli_paths_and_valid_fractional_numbers(self):
+        script = Path(__file__).resolve().with_name("normalize_govulncheck_sarif.py")
+        with tempfile.TemporaryDirectory() as directory:
+            workdir = Path(directory) / "cwd"
+            workdir.mkdir()
+            source = workdir / "govulncheck.raw.sarif"
+            target = workdir / "govulncheck.sarif"
+            outside = Path(directory) / "escape.sarif"
+            frame = {"location": {"properties": {"ratio": 0.125}}}
+            original = report(run({"stacks": [{"frames": [frame]}, {"frames": [frame]}]}))
+            source.write_text(json.dumps(original), encoding="utf-8")
+            rejected = subprocess.run(
+                [sys.executable, script, source.name, "../escape.sarif"],
+                cwd=workdir, capture_output=True,
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertFalse(target.exists())
+            self.assertFalse(outside.exists())
+            subprocess.run([sys.executable, script], cwd=workdir, check=True)
+            output = json.loads(target.read_text())
+            self.assertEqual(output, report(run({"stacks": [{"frames": [frame]}]})))
 
     def test_invalid_input_leaves_no_output(self):
-        script = Path(__file__).with_name("normalize_govulncheck_sarif.py")
+        script = Path(__file__).resolve().with_name("normalize_govulncheck_sarif.py")
         for invalid in [
             "{", '{"version":"2.1.0","runs":[],"runs":[]}',
             '{"version":"2.1.0","runs":[],"number":NaN}',
@@ -113,11 +136,11 @@ class NormalizeTest(unittest.TestCase):
             '{"version":"2.1.0","runs":[],"number":0.1234567890123456789}',
         ]:
             with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
-                source = Path(directory) / "raw.sarif"
-                target = Path(directory) / "normalized.sarif"
+                source = Path(directory) / "govulncheck.raw.sarif"
+                target = Path(directory) / "govulncheck.sarif"
                 source.write_text(invalid, encoding="utf-8")
                 result = subprocess.run(
-                    [sys.executable, script, source, target], capture_output=True
+                    [sys.executable, script], cwd=directory, capture_output=True
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(target.exists())

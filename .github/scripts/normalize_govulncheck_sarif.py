@@ -24,7 +24,11 @@ def _reject_nonfinite(value):
 
 def _safe_float(value):
     parsed = float(value)
-    if not math.isfinite(parsed) or Decimal(str(parsed)) != Decimal(value):
+    if not math.isfinite(parsed):
+        raise ValueError("JSON number is not finite")
+    original = Decimal(value)
+    round_trip = Decimal(repr(parsed))
+    if original.compare(round_trip) != Decimal(0):
         raise ValueError("JSON number cannot round-trip without loss")
     return parsed
 
@@ -43,6 +47,36 @@ def _stack_key(value):
     return ("scalar", value)
 
 
+def _normalize_result(result):
+    if not isinstance(result, dict):
+        raise ValueError("expected a result object")
+    if "stacks" not in result:
+        return
+    stacks = result["stacks"]
+    if not isinstance(stacks, list) or not stacks:
+        raise ValueError("expected a nonempty stacks array")
+    seen = set()
+    unique_stacks = []
+    for stack in stacks:
+        if not isinstance(stack, dict):
+            raise ValueError("expected a stack object")
+        key = _stack_key(stack)
+        if key not in seen:
+            seen.add(key)
+            unique_stacks.append(stack)
+    result["stacks"] = unique_stacks
+
+
+def _normalize_run(run):
+    if not isinstance(run, dict):
+        raise ValueError("expected a SARIF run object")
+    results = run.get("results", [])
+    if not isinstance(results, list):
+        raise ValueError("expected a results array")
+    for result in results:
+        _normalize_result(result)
+
+
 def normalize(report):
     """Only deduplicate stacks within each result, retaining first occurrence."""
     if (
@@ -51,32 +85,8 @@ def normalize(report):
         or not isinstance(report.get("runs"), list)
     ):
         raise ValueError("expected a SARIF 2.1.0 object with a runs array")
-
     for run in report["runs"]:
-        if not isinstance(run, dict):
-            raise ValueError("expected a SARIF run object")
-        results = run.get("results", [])
-        if not isinstance(results, list):
-            raise ValueError("expected a results array")
-        for result in results:
-            if not isinstance(result, dict):
-                raise ValueError("expected a result object")
-            if "stacks" not in result:
-                continue
-            stacks = result["stacks"]
-            if not isinstance(stacks, list) or not stacks:
-                raise ValueError("expected a nonempty stacks array")
-            seen = set()
-            unique_stacks = []
-            for stack in stacks:
-                if not isinstance(stack, dict):
-                    raise ValueError("expected a stack object")
-                key = _stack_key(stack)
-                if key not in seen:
-                    seen.add(key)
-                    unique_stacks.append(stack)
-            result["stacks"] = unique_stacks
-
+        _normalize_run(run)
     return report
 
 
@@ -103,13 +113,10 @@ def normalize_file(source, destination):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path)
-    parser.add_argument("destination", type=Path)
-    args = parser.parse_args()
-    if args.source.resolve() == args.destination.resolve():
-        parser.error("source and destination must differ")
-    normalize_file(args.source, args.destination)
+    # This workflow helper accepts no path arguments. Its input and output are
+    # always the two known report files in the workflow's working directory.
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    normalize_file(Path("govulncheck.raw.sarif"), Path("govulncheck.sarif"))
 
 
 if __name__ == "__main__":

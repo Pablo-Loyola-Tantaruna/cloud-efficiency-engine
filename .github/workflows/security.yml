@@ -50,8 +50,7 @@ jobs:
             -format sarif \
             ./... > govulncheck.raw.sarif
           # SARIF requires unique stack objects per result. Retain all distinct stacks and findings.
-          python3 -B .github/scripts/normalize_govulncheck_sarif.py \
-            govulncheck.raw.sarif govulncheck.sarif
+          python3 -B .github/scripts/normalize_govulncheck_sarif.py
       - name: Upload govulncheck results
         if: success() && hashFiles('govulncheck.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
