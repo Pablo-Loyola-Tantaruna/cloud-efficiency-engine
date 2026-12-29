@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"cloud-efficiency-engine/internal/analysis"
+	"cloud-efficiency-engine/internal/domain"
 )
 
 const (
@@ -23,6 +24,7 @@ const (
 type Handler struct {
 	engine          AnalysisService
 	analysisMetrics *AnalysisMetrics
+	analysisContext domain.AnalysisContext
 }
 
 func NewHandler(
@@ -30,9 +32,16 @@ func NewHandler(
 	analysisMetrics *AnalysisMetrics,
 ) *Handler {
 
+	return NewHandlerWithContext(engine, analysisMetrics, domain.AnalysisContext{})
+}
+
+// NewHandlerWithContext uses the same deployment scope as scheduled analyses.
+// Requests may confirm that scope, but cannot override configured cloud targets.
+func NewHandlerWithContext(engine AnalysisService, analysisMetrics *AnalysisMetrics, scope domain.AnalysisContext) *Handler {
 	return &Handler{
 		engine:          engine,
 		analysisMetrics: analysisMetrics,
+		analysisContext: domain.NormalizeAnalysisContext(scope),
 	}
 }
 
@@ -141,6 +150,12 @@ func (h *Handler) Analyze(
 		return
 	}
 
+	if field := request.scopeMismatch(h.analysisContext); field != "" {
+		writeError(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+			field+" must match the configured analysis scope", requestID)
+		return
+	}
+
 	end :=
 		time.Now().UTC()
 
@@ -156,6 +171,7 @@ func (h *Handler) Analyze(
 			r.Context(),
 			analysis.AnalysisOptions{
 				Namespace: request.Namespace,
+				Context:   h.analysisContext,
 
 				Start: start,
 

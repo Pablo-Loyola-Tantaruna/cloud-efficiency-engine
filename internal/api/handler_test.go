@@ -8,11 +8,14 @@ import (
 	"testing"
 
 	"cloud-efficiency-engine/internal/analysis"
+	"cloud-efficiency-engine/internal/domain"
 )
 
 type mockAnalysisService struct {
-	report *analysis.AnalysisReport
-	err    error
+	report  *analysis.AnalysisReport
+	err     error
+	options analysis.AnalysisOptions
+	calls   int
 }
 
 func (m *mockAnalysisService) Analyze(
@@ -20,6 +23,8 @@ func (m *mockAnalysisService) Analyze(
 	options analysis.AnalysisOptions,
 ) (*analysis.AnalysisReport, error) {
 
+	m.options = options
+	m.calls++
 	return m.report, m.err
 }
 
@@ -705,5 +710,51 @@ func TestRequestIDMiddleware_ShouldPreserveExistingRequestID(
 				"X-Request-ID",
 			),
 		)
+	}
+}
+
+func TestAPI_Analyze_UsesConfiguredScope(t *testing.T) {
+	scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "production", AccountID: "example-account", Region: "us-east-1", ClusterName: "payments"}
+	tests := []struct {
+		name, body string
+		wantStatus int
+	}{
+		{"namespace only uses deployment", `{"namespace":"demo"}`, http.StatusOK},
+		{"matching explicit scope", `{"namespace":"demo","provider":"aws","environment":"production","accountId":"example-account","region":"us-east-1","clusterName":"payments"}`, http.StatusOK},
+		{"provider mismatch", `{"namespace":"demo","provider":"azure"}`, http.StatusBadRequest},
+		{"invalid provider", `{"namespace":"demo","provider":"invalid"}`, http.StatusBadRequest},
+		{"account mismatch", `{"namespace":"demo","accountId":"elsewhere"}`, http.StatusBadRequest},
+		{"region mismatch", `{"namespace":"demo","region":"us-west-2"}`, http.StatusBadRequest},
+		{"cluster mismatch", `{"namespace":"demo","clusterName":"elsewhere"}`, http.StatusBadRequest},
+		{"environment mismatch", `{"namespace":"demo","environment":"staging"}`, http.StatusBadRequest},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := &mockAnalysisService{report: &analysis.AnalysisReport{Context: scope}}
+			router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(tc.body)))
+			if w.Code != tc.wantStatus {
+				t.Fatalf("status = %d; want %d: %s", w.Code, tc.wantStatus, w.Body.String())
+			}
+			if tc.wantStatus == http.StatusOK {
+				if engine.calls != 1 || engine.options.Context != scope || engine.options.Namespace != "demo" {
+					t.Fatalf("wrong engine call: %+v", engine)
+				}
+			} else if engine.calls != 0 || !strings.Contains(w.Body.String(), ErrCodeInvalidRequest) {
+				t.Fatalf("invalid scope reached engine or wrong response: %+v, %s", engine, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestAPI_Analyze_DefaultScope(t *testing.T) {
+	engine := &mockAnalysisService{report: &analysis.AnalysisReport{}}
+	handler := NewHandler(engine, nil)
+	w := httptest.NewRecorder()
+	handler.Analyze(w, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
+	want := domain.NormalizeAnalysisContext(domain.AnalysisContext{})
+	if w.Code != http.StatusOK || engine.calls != 1 || engine.options.Context != want {
+		t.Fatalf("want default scope %+v, got %+v with HTTP %d", want, engine.options.Context, w.Code)
 	}
 }

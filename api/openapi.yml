@@ -184,6 +184,27 @@ components:
 
           example: cloud-efficiency-engine
 
+        provider:
+          type: string
+          enum: [kubernetes, aws, azure, gcp]
+          description: Optional confirmation of the configured CLOUD_PROVIDER; mismatches return 400.
+
+        environment:
+          type: string
+          description: Optional confirmation of the configured ANALYSIS_ENVIRONMENT.
+
+        accountId:
+          type: string
+          description: Optional confirmation of the configured CLOUD_ACCOUNT_ID.
+
+        region:
+          type: string
+          description: Optional confirmation of the configured CLOUD_REGION.
+
+        clusterName:
+          type: string
+          description: Optional confirmation of the configured CLOUD_CLUSTER_NAME.
+
         lookbackHours:
           type: integer
           format: int32

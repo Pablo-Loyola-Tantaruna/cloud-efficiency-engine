@@ -47,3 +47,14 @@ The adapter translates cloud-specific APIs into the internal contracts. The anal
 Billing returns the actual cost for the requested period. Cost attribution combines that cost with provider capacity and workload metrics. Attribution uses normalized CPU and memory allocations and can report allocated and unallocated cost.
 
 Monthly cost used for attribution is derived from the requested billing period; the raw billing total remains the actual period cost in the analysis report.
+
+## Manual analysis scope
+
+The manual `POST /api/v1/analyze` endpoint uses the same configured cloud
+provider, environment, account, region and cluster as the scheduled analysis.
+Set these with `CLOUD_PROVIDER`, `ANALYSIS_ENVIRONMENT`, `CLOUD_ACCOUNT_ID`,
+`CLOUD_REGION` and `CLOUD_CLUSTER_NAME` when starting the service.
+A namespace-only request is sufficient. Optional `provider`, `environment`,
+`accountId`, `region` and `clusterName` request fields may confirm those values;
+non-empty mismatches return HTTP 400 without invoking the analysis engine.
+Deploy separately for different cloud scopes until per-tenant routing is implemented.

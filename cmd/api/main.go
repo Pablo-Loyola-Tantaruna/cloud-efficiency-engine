@@ -145,7 +145,7 @@ func main() {
 	analysisMetrics := api.NewAnalysisMetrics()
 	observabilityMetrics := observability.NewMetrics()
 
-	handler := api.NewHandler(engine, analysisMetrics)
+	handler := api.NewHandlerWithContext(engine, analysisMetrics, analysisContext)
 	workloadExecutor := initializeWorkloadExecutor(logger)
 	finOpsHandler := initializeFinOpsHandler(persistencePool, redisClient, workloadExecutor)
 	var router http.Handler
