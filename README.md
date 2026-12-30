@@ -64,6 +64,20 @@ The platform analyzes workload and infrastructure data and produces:
 - Workload efficiency scoring
 - Prioritized recommendations
 
+Historical CPU (P95) and memory (P99) decisions take priority independently when
+the series is valid and meets the configured confidence threshold (300 samples
+by default), even when no reduction is recommended. Low-utilization snapshots
+without sufficient history are low-confidence advisories, never actionable
+rightsizing recommendations. A zero snapshot is ambiguous when collection is
+missing; measured zero historical samples are valid. A Prometheus range series
+containing NaN or infinity is unavailable, without dropping the other resource's
+valid history. Workload status is insufficient data if neither resource meets
+the historical decision threshold. Potential savings are
+modeled opportunities, not realized savings or actual billing. Low-confidence
+advisory estimates, whether based on snapshots or sparse historical series,
+remain visible on the individual recommendation but do not reduce the modeled
+optimized cost or increase aggregate potential savings.
+
 Example:
 
 ```text

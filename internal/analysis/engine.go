@@ -470,77 +470,22 @@ func (e *Engine) analyzeWorkload(
 			0,
 		)
 
+	// Successful, sufficiently sampled historical decisions are authoritative for
+	// their own resource, including an explicit decision not to reduce it.
+	historical, cpuTrusted, memoryTrusted := e.historicalRecommendations(workload, history)
+
 	for _, rule := range e.rules {
-
-		recommendation :=
-			rule.Evaluate(
-				workload,
-			)
-
+		recommendation := rule.Evaluate(workload)
 		if recommendation == nil {
 			continue
 		}
-
-		recommendations =
-			append(
-				recommendations,
-				*recommendation,
-			)
-	}
-
-	if history != nil &&
-		e.optimizer != nil {
-
-		cpuRecommendation, err :=
-			e.optimizer.OptimizeCPU(
-				workload,
-				*history,
-			)
-
-		if err == nil &&
-			cpuRecommendation != nil {
-
-			recommendation :=
-				optimizer.ToCPURecommendation(
-					workload,
-					cpuRecommendation,
-				)
-
-			if recommendation != nil {
-
-				recommendations =
-					append(
-						recommendations,
-						*recommendation,
-					)
-			}
+		if (cpuTrusted && recommendation.Rule == "CPU_OVERPROVISIONING") ||
+			(memoryTrusted && recommendation.Rule == "MEMORY_OVERPROVISIONING") {
+			continue
 		}
-
-		memoryRecommendation, err :=
-			e.optimizer.OptimizeMemory(
-				workload,
-				*history,
-			)
-
-		if err == nil &&
-			memoryRecommendation != nil {
-
-			recommendation :=
-				optimizer.ToMemoryRecommendation(
-					workload,
-					memoryRecommendation,
-				)
-
-			if recommendation != nil {
-
-				recommendations =
-					append(
-						recommendations,
-						*recommendation,
-					)
-			}
-		}
+		recommendations = append(recommendations, *recommendation)
 	}
+	recommendations = append(recommendations, historical...)
 
 	if e.resolver != nil {
 
@@ -575,13 +520,33 @@ func (e *Engine) analyzeWorkload(
 			&estimate
 	}
 
-	if history != nil {
+	if cpuTrusted || memoryTrusted {
 
 		result.Status =
 			WorkloadAnalysisStatusAnalyzed
 	}
 
 	return result
+}
+
+// Trust is per resource. A successful optimization with a nil result means
+// the available evidence supports no reduction, not that the evidence is absent.
+func (e *Engine) historicalRecommendations(workload domain.WorkloadMetrics, history *domain.WorkloadHistory) ([]domain.Recommendation, bool, bool) {
+	if history == nil || e.optimizer == nil {
+		return nil, false, false
+	}
+	var recommendations []domain.Recommendation
+	cpu, cpuErr := e.optimizer.OptimizeCPU(workload, *history)
+	memory, memoryErr := e.optimizer.OptimizeMemory(workload, *history)
+	if cpuErr == nil && cpu != nil {
+		recommendations = append(recommendations, *optimizer.ToCPURecommendation(workload, cpu))
+	}
+	if memoryErr == nil && memory != nil {
+		recommendations = append(recommendations, *optimizer.ToMemoryRecommendation(workload, memory))
+	}
+	return recommendations,
+		cpuErr == nil && e.optimizer.HasSufficientSamples(len(history.CPUUsageMillicores)),
+		memoryErr == nil && e.optimizer.HasSufficientSamples(len(history.MemoryUsageBytes))
 }
 
 func (e *Engine) calculateSummary(

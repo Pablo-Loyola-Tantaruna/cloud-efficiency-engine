@@ -23,7 +23,8 @@ func (r CPUOverprovisioningRule) Evaluate(
 	workload domain.WorkloadMetrics,
 ) *domain.Recommendation {
 
-	if workload.CPURequestMillicores <= 0 {
+	// A zero snapshot can also mean the metric was not collected.
+	if workload.CPURequestMillicores <= 0 || workload.CPUUsageMillicores <= 0 {
 		return nil
 	}
 
@@ -49,11 +50,11 @@ func (r CPUOverprovisioningRule) Evaluate(
 		),
 		Description: fmt.Sprintf(
 			"CPU utilization is %.1f%% of the requested CPU. "+
-				"The workload may be overprovisioned.",
+				"Single-observation advisory; validate with historical usage before changing requests.",
 			utilization*100,
 		),
 		Severity:                      domain.SeverityWarning,
-		Confidence:                    domain.ConfidenceHigh,
+		Confidence:                    domain.ConfidenceLow,
 		ResourceMetricsAreTotals:      workload.ResourceMetricsAreTotals,
 		CurrentCPURequestMillicores:   workload.CPURequestMillicores,
 		SuggestedCPURequestMillicores: suggestedRequest,

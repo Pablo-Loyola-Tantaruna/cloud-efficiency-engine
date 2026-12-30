@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -312,6 +313,7 @@ func parsePrometheusRangeValues(
 			len(values),
 		)
 
+	hasNonFinite := false
 	for _, value := range values {
 
 		if len(value) < 2 {
@@ -355,6 +357,11 @@ func parsePrometheusRangeValues(
 			)
 		}
 
+		if math.IsNaN(parsedValue) || math.IsInf(parsedValue, 0) {
+			hasNonFinite = true
+			continue
+		}
+
 		result =
 			append(
 				result,
@@ -367,6 +374,14 @@ func parsePrometheusRangeValues(
 					Value: parsedValue,
 				},
 			)
+	}
+
+	// A nonfinite observation makes this resource series untrusted and
+	// cannot be represented in the JSON audit report. Omit the entire
+	// series rather than silently count fewer samples or reinterpret it
+	// as zero; other resource series remain available.
+	if hasNonFinite {
+		return nil, nil
 	}
 
 	return result, nil

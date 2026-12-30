@@ -4,11 +4,22 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"cloud-efficiency-engine/internal/analysis"
+	"cloud-efficiency-engine/internal/analysis/optimizer"
+	"cloud-efficiency-engine/internal/analysis/rules"
+	"cloud-efficiency-engine/internal/api"
+	"cloud-efficiency-engine/internal/cost"
+	"cloud-efficiency-engine/internal/domain"
+	"cloud-efficiency-engine/internal/metrics/providers"
+	"cloud-efficiency-engine/internal/pricing"
 )
 
 func TestDemoReport(t *testing.T) {
@@ -66,5 +77,132 @@ func TestDemoMetrics(t *testing.T) {
 		if !strings.Contains(output.String(), "\n"+metric) {
 			t.Errorf("missing metric %q", metric)
 		}
+	}
+}
+
+func TestInvalidPrometheusHistoryPreservesOtherResource(t *testing.T) {
+	for _, invalid := range []string{"NaN", "+Inf", "-Inf"} {
+		t.Run(invalid, func(t *testing.T) {
+			report := analyzeDemoFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/v1/query_range" || !strings.Contains(r.URL.Query().Get("query"), "cpu_usage") {
+					prometheusFixture(w, r)
+					return
+				}
+				// One invalid observation must not be silently treated as a measured zero.
+				recorded := httptest.NewRecorder()
+				prometheusFixture(recorded, r)
+				var response map[string]any
+				if err := json.Unmarshal(recorded.Body.Bytes(), &response); err != nil {
+					t.Errorf("invalid fixture: %v", err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				series := response["data"].(map[string]any)["result"].([]any)[0].(map[string]any)["values"].([]any)
+				series[0].([]any)[1] = invalid
+				_ = json.NewEncoder(w).Encode(response)
+			}))
+			workload := report.Workloads[0]
+			if workload.History == nil || len(workload.History.CPUUsageMillicores) != 0 || len(workload.History.MemoryUsageBytes) != 577 {
+				t.Fatal("invalid CPU history should be unavailable without dropping valid memory history")
+			}
+			foundCPU, foundMemory := false, false
+			for _, rec := range workload.Recommendations {
+				if rec.Rule == "CPU_OVERPROVISIONING" && rec.Confidence == domain.ConfidenceLow && !rec.Actionable {
+					foundCPU = true
+				}
+				if rec.Rule == "MEMORY_HISTORICAL_OPTIMIZATION" && rec.Confidence == domain.ConfidenceMedium {
+					foundMemory = true
+				}
+			}
+			if !foundCPU || !foundMemory {
+				t.Errorf("invalid CPU or valid memory mishandled: %+v", workload.Recommendations)
+			}
+			// Only history-backed memory savings affect the optimized scenario.
+			if report.Summary.CurrentMonthlyCostUSD != 109.50 || report.Summary.PotentialSavingsUSD <= 0 || report.Summary.PotentialSavingsUSD > 4*0.005*730 {
+				t.Errorf("unexpected memory-only potential savings: %+v", report.Summary)
+			}
+		})
+	}
+}
+
+func analyzeDemoFixture(t *testing.T, handler http.Handler) analysis.AnalysisReport {
+	t.Helper()
+	fixture := httptest.NewServer(handler)
+	defer fixture.Close()
+	provider := providers.NewPrometheusProvider(fixture.URL, fixture.Client())
+	engine := analysis.NewEngine(provider, provider,
+		pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: 0.04, MemoryPerGBHour: 0.005}),
+		[]rules.Rule{rules.NewCPUOverprovisioningRule(), rules.NewMemoryOverprovisioningRule()},
+		optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
+	analysisMetrics := api.NewAnalysisMetrics()
+	router := api.NewRouter(api.NewHandler(engine, analysisMetrics),
+		slog.New(slog.NewTextHandler(io.Discard, nil)), api.NewHTTPMetrics(), analysisMetrics)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/analyze",
+		strings.NewReader(`{"namespace":"synthetic-demo","lookbackHours":48,"stepSeconds":300}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("analysis response: %d %s", response.Code, response.Body)
+	}
+	var report analysis.AnalysisReport
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatalf("analysis JSON: %v", err)
+	}
+	return report
+}
+
+func TestSparsePrometheusHistoryIsAdvisory(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		sparseMemory  bool
+		wantPotential float64
+	}{
+		{name: "both resources sparse", sparseMemory: true},
+		{name: "CPU sparse with trusted memory", wantPotential: 13.23},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			report := analyzeDemoFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				query := r.URL.Query().Get("query")
+				if r.URL.Path != "/api/v1/query_range" || (!strings.Contains(query, "cpu_usage") && (!test.sparseMemory || !strings.Contains(query, "memory_usage"))) {
+					prometheusFixture(w, r)
+					return
+				}
+				recorded := httptest.NewRecorder()
+				prometheusFixture(recorded, r)
+				var response map[string]any
+				if err := json.Unmarshal(recorded.Body.Bytes(), &response); err != nil {
+					t.Errorf("invalid fixture: %v", err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				result := response["data"].(map[string]any)["result"].([]any)[0].(map[string]any)
+				result["values"] = result["values"].([]any)[:1]
+				_ = json.NewEncoder(w).Encode(response)
+			}))
+			if report.Summary.CurrentMonthlyCostUSD != 109.50 || report.Summary.PotentialSavingsUSD != test.wantPotential || report.Summary.OptimizedMonthlyCostUSD != 109.50-test.wantPotential {
+				t.Errorf("sparse history must not lower optimized costs: %+v", report.Summary)
+			}
+			workload := report.Workloads[0]
+			if len(workload.History.CPUUsageMillicores) != 1 {
+				t.Fatal("expected sparse CPU evidence")
+			}
+			wantStatus := analysis.WorkloadAnalysisStatusAnalyzed
+			if test.sparseMemory {
+				wantStatus = analysis.WorkloadAnalysisStatusInsufficientData
+			}
+			if workload.Status != wantStatus {
+				t.Errorf("status=%s, want %s", workload.Status, wantStatus)
+			}
+			foundCPU := false
+			for _, rec := range workload.Recommendations {
+				if rec.Rule == "CPU_HISTORICAL_OPTIMIZATION" && rec.Confidence == domain.ConfidenceLow && !rec.Actionable && rec.MonthlySavingsUSD > 0 {
+					foundCPU = true
+				}
+			}
+			if !foundCPU {
+				t.Errorf("missing sparse historical advisory: %+v", workload.Recommendations)
+			}
+		})
 	}
 }

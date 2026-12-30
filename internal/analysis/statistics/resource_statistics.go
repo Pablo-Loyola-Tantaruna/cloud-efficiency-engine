@@ -2,6 +2,7 @@ package statistics
 
 import (
 	"fmt"
+	"math"
 )
 
 type ResourceStatistics struct {
@@ -22,6 +23,13 @@ func CalculateResourceStatistics(
 		return ResourceStatistics{}, fmt.Errorf(
 			"cannot calculate resource statistics from empty values",
 		)
+	}
+
+	// An invalid observation is not evidence of zero workload usage.
+	for _, value := range values {
+		if value < 0 || math.IsNaN(value) || math.IsInf(value, 0) {
+			return ResourceStatistics{}, fmt.Errorf("resource usage must be finite and nonnegative")
+		}
 	}
 
 	p50, err := Percentile(values, 50)
