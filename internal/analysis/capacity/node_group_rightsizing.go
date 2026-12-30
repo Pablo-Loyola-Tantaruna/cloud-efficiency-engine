@@ -30,7 +30,9 @@ func BuildNodeGroupRightsizingRecommendations(groups []cost.NodeGroupCapacity, w
 		if assignment.GroupName == "" {
 			continue
 		}
-		workloadsByGroup[assignment.GroupName] = assignment.Workloads
+		workloadsByGroup[assignment.GroupName] = append(
+			workloadsByGroup[assignment.GroupName], assignment.Workloads...,
+		)
 	}
 
 	result := make([]domain.Recommendation, 0, len(groups))
