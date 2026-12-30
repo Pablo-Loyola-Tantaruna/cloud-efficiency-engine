@@ -9,6 +9,10 @@ type NamespaceCostBreakdown struct {
 
 	OptimizableWorkloads int `json:"optimizableWorkloads"`
 
+	AdvisoryOnlyWorkloads int `json:"advisoryOnlyWorkloads"`
+
+	InsufficientDataWorkloads int `json:"insufficientDataWorkloads"`
+
 	CurrentMonthlyCostUSD float64 `json:"currentMonthlyCostUsd"`
 
 	OptimizedMonthlyCostUSD float64 `json:"optimizedMonthlyCostUsd"`
@@ -51,12 +55,13 @@ func buildNamespaceCostBreakdown(
 
 		breakdown.WorkloadCount++
 
-		if len(
-			workload.Recommendations,
-		) > 0 {
-
-			breakdown.
-				OptimizableWorkloads++
+		if workload.HasTrustedOptimization() {
+			breakdown.OptimizableWorkloads++
+		} else if len(workload.Recommendations) > 0 {
+			breakdown.AdvisoryOnlyWorkloads++
+		}
+		if workload.Status == WorkloadAnalysisStatusInsufficientData {
+			breakdown.InsufficientDataWorkloads++
 		}
 
 		if workload.Cost == nil {

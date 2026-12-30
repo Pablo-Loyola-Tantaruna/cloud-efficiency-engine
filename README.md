@@ -76,7 +76,13 @@ the historical decision threshold. Potential savings are
 modeled opportunities, not realized savings or actual billing. Low-confidence
 advisory estimates, whether based on snapshots or sparse historical series,
 remain visible on the individual recommendation but do not reduce the modeled
-optimized cost or increase aggregate potential savings.
+optimized cost or increase aggregate potential savings. Report and namespace
+counts distinguish workloads with a medium/high-confidence recommendation
+(`optimizableWorkloads`) from those with only low/unknown-confidence
+recommendations (`advisoryOnlyWorkloads`). The independent
+`insufficientDataWorkloads` count tracks missing trustworthy historical decisions.
+A workload may warrant investigation without being optimizable; an optimizable
+workload does not imply an executable action or actual billed savings.
 
 Example:
 

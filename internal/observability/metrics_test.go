@@ -83,7 +83,7 @@ func TestMetricsUpdate_ShouldExportWorkloadCostMetrics(
 
 					Recommendations: []domain.Recommendation{
 						{
-							Rule: "cpu-overprovisioning",
+							Rule: "cpu-overprovisioning", Confidence: domain.ConfidenceMedium,
 						},
 					},
 
@@ -144,7 +144,7 @@ cee_workload_potential_savings_usd{namespace="payments",workload="payments-api"}
 
 	expectedOptimizable :=
 		`
-# HELP cee_workload_optimizable Whether a workload has one or more optimization recommendations.
+# HELP cee_workload_optimizable Whether a workload has a medium- or high-confidence optimization recommendation.
 # TYPE cee_workload_optimizable gauge
 cee_workload_optimizable{namespace="payments",workload="payments-api"} 1
 `
@@ -293,6 +293,33 @@ cee_scheduler_success_total{namespace="payments"} 1
 			"cee_scheduler_success_total",
 		); err != nil {
 
+		t.Fatal(err)
+	}
+}
+
+func TestMetricsUpdate_AdvisoriesRemainVisibleButNotOptimizable(t *testing.T) {
+	metrics := NewMetrics()
+	metrics.Update(&analysis.AnalysisReport{Workloads: []analysis.WorkloadAnalysis{
+		{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "advisory"}, Recommendations: []domain.Recommendation{{Confidence: domain.ConfidenceLow}}},
+		{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "mixed"}, Recommendations: []domain.Recommendation{{Confidence: domain.ConfidenceLow}, {Confidence: domain.ConfidenceMedium}}},
+		{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "unknown"}, Recommendations: []domain.Recommendation{{Confidence: ""}}},
+		{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "none"}},
+	}})
+	expected := `
+# HELP cee_recommendation_count Current number of optimization recommendations.
+# TYPE cee_recommendation_count gauge
+cee_recommendation_count 4
+# HELP cee_recommendation_workload_count Current number of workloads with one or more optimization recommendations.
+# TYPE cee_recommendation_workload_count gauge
+cee_recommendation_workload_count 3
+# HELP cee_workload_optimizable Whether a workload has a medium- or high-confidence optimization recommendation.
+# TYPE cee_workload_optimizable gauge
+cee_workload_optimizable{namespace="demo",workload="advisory"} 0
+cee_workload_optimizable{namespace="demo",workload="mixed"} 1
+cee_workload_optimizable{namespace="demo",workload="none"} 0
+cee_workload_optimizable{namespace="demo",workload="unknown"} 0
+`
+	if err := testutil.GatherAndCompare(metrics.registry, strings.NewReader(expected), "cee_recommendation_count", "cee_recommendation_workload_count", "cee_workload_optimizable"); err != nil {
 		t.Fatal(err)
 	}
 }

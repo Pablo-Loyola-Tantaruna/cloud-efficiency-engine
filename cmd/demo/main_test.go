@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -149,6 +150,11 @@ func analyzeDemoFixture(t *testing.T, handler http.Handler) analysis.AnalysisRep
 	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
 		t.Fatalf("analysis JSON: %v", err)
 	}
+	metricResponse := httptest.NewRecorder()
+	router.ServeHTTP(metricResponse, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if metricResponse.Code != http.StatusOK || !strings.Contains(metricResponse.Body.String(), "\ncee_optimizable_workloads_total "+strconv.Itoa(report.Summary.OptimizableWorkloads)+"\n") {
+		t.Fatalf("optimizable metric disagrees with report: %d %s", metricResponse.Code, metricResponse.Body)
+	}
 	return report
 }
 
@@ -182,6 +188,20 @@ func TestSparsePrometheusHistoryIsAdvisory(t *testing.T) {
 			}))
 			if report.Summary.CurrentMonthlyCostUSD != 109.50 || report.Summary.PotentialSavingsUSD != test.wantPotential || report.Summary.OptimizedMonthlyCostUSD != 109.50-test.wantPotential {
 				t.Errorf("sparse history must not lower optimized costs: %+v", report.Summary)
+			}
+			wantOptimizable, wantAdvisory, wantInsufficient := 1, 0, 0
+			if test.sparseMemory {
+				wantOptimizable, wantAdvisory, wantInsufficient = 0, 1, 1
+			}
+			if report.Summary.OptimizableWorkloads != wantOptimizable || report.Summary.AdvisoryOnlyWorkloads != wantAdvisory || report.Summary.InsufficientDataWorkloads != wantInsufficient {
+				t.Errorf("API summary evidence counts: %+v", report.Summary)
+			}
+			if len(report.NamespaceBreakdown) != 1 {
+				t.Fatalf("expected one namespace: %+v", report.NamespaceBreakdown)
+			}
+			b := report.NamespaceBreakdown[0]
+			if b.OptimizableWorkloads != wantOptimizable || b.AdvisoryOnlyWorkloads != wantAdvisory || b.InsufficientDataWorkloads != wantInsufficient {
+				t.Errorf("API namespace evidence counts: %+v", b)
 			}
 			workload := report.Workloads[0]
 			if len(workload.History.CPUUsageMillicores) != 1 {

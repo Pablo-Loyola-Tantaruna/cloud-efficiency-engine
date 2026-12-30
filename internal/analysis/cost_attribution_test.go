@@ -23,7 +23,7 @@ func TestBuildNamespaceCostBreakdown_ShouldAggregateWorkloads(
 
 				Recommendations: []domain.Recommendation{
 					{
-						Rule: "cpu-overprovisioning",
+						Rule: "cpu-overprovisioning", Confidence: domain.ConfidenceMedium,
 					},
 				},
 
@@ -53,7 +53,7 @@ func TestBuildNamespaceCostBreakdown_ShouldAggregateWorkloads(
 
 				Recommendations: []domain.Recommendation{
 					{
-						Rule: "memory-overprovisioning",
+						Rule: "memory-overprovisioning", Confidence: domain.ConfidenceHigh,
 					},
 				},
 
@@ -266,5 +266,33 @@ func TestBuildNamespaceCostBreakdown_ShouldHandleUnknownNamespace(
 			"expected unknown namespace, got %s",
 			result[0].Namespace,
 		)
+	}
+}
+
+func TestEvidenceCountsPartitionRecommendationsByConfidence(t *testing.T) {
+	workloads := []WorkloadAnalysis{
+		{Workload: domain.WorkloadMetrics{Namespace: "payments", Name: "trusted"}, Status: WorkloadAnalysisStatusAnalyzed, Recommendations: []domain.Recommendation{{Confidence: domain.ConfidenceHigh}, {Confidence: domain.ConfidenceLow}}},
+		{Workload: domain.WorkloadMetrics{Namespace: "payments", Name: "advisory"}, Status: WorkloadAnalysisStatusInsufficientData, Recommendations: []domain.Recommendation{{Confidence: domain.ConfidenceLow}}},
+		{Workload: domain.WorkloadMetrics{Namespace: "payments", Name: "unknown"}, Status: WorkloadAnalysisStatusAnalyzed, Recommendations: []domain.Recommendation{{Confidence: ""}}},
+		{Workload: domain.WorkloadMetrics{Namespace: "orders", Name: "no-evidence"}, Status: WorkloadAnalysisStatusInsufficientData},
+		{Workload: domain.WorkloadMetrics{Namespace: "orders", Name: "no-reduction"}, Status: WorkloadAnalysisStatusAnalyzed},
+	}
+	report := &AnalysisReport{Workloads: workloads}
+	(&Engine{}).calculateSummary(report)
+	report.NamespaceBreakdown = buildNamespaceCostBreakdown(workloads)
+	if report.Summary.TotalWorkloads != 5 || report.Summary.OptimizableWorkloads != 1 || report.Summary.AdvisoryOnlyWorkloads != 2 || report.Summary.InsufficientDataWorkloads != 2 {
+		t.Fatalf("unexpected summary: %+v", report.Summary)
+	}
+	byNamespace := map[string]NamespaceCostBreakdown{}
+	for _, group := range report.NamespaceBreakdown {
+		byNamespace[group.Namespace] = group
+	}
+	payments := byNamespace["payments"]
+	if payments.WorkloadCount != 3 || payments.OptimizableWorkloads != 1 || payments.AdvisoryOnlyWorkloads != 2 || payments.InsufficientDataWorkloads != 1 {
+		t.Errorf("unexpected payments breakdown: %+v", payments)
+	}
+	orders := byNamespace["orders"]
+	if orders.WorkloadCount != 2 || orders.OptimizableWorkloads != 0 || orders.AdvisoryOnlyWorkloads != 0 || orders.InsufficientDataWorkloads != 1 {
+		t.Errorf("unexpected orders breakdown: %+v", orders)
 	}
 }

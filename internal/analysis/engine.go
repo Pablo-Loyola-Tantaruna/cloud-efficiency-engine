@@ -560,12 +560,13 @@ func (e *Engine) calculateSummary(
 
 	for _, workload := range report.Workloads {
 
-		if len(
-			workload.Recommendations,
-		) > 0 {
-
-			report.Summary.
-				OptimizableWorkloads++
+		if workload.HasTrustedOptimization() {
+			report.Summary.OptimizableWorkloads++
+		} else if len(workload.Recommendations) > 0 {
+			report.Summary.AdvisoryOnlyWorkloads++
+		}
+		if workload.Status == WorkloadAnalysisStatusInsufficientData {
+			report.Summary.InsufficientDataWorkloads++
 		}
 
 		if workload.Cost == nil {
