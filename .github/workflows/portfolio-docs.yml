@@ -1,0 +1,41 @@
+name: Portfolio docs
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readme:
+    name: README and repository links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout landing page
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: portfolio
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Checkout implementation referenced by README
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          path: implementation
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Test documentation validator
+        run: python3 -m unittest discover -s portfolio/.github/scripts -p 'test_check_portfolio_docs.py' -v
+      - name: Check README structure, license and linked repository files
+        run: >-
+          python3 portfolio/.github/scripts/check_portfolio_docs.py
+          --portfolio-root portfolio
+          --develop-root implementation
