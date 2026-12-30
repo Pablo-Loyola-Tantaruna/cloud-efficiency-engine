@@ -75,12 +75,13 @@ func run(ctx context.Context, out io.Writer, metrics bool) error {
 }
 
 func prometheusFixture(w http.ResponseWriter, r *http.Request) {
-	// Constant synthetic data, in the same per-replica units used by CEE.
+	// Constant synthetic workload totals: three pods, each requesting
+	// 1000m CPU and 2 GiB memory, as in the bundled recording rules.
 	values := map[string]string{
-		"cpu_request_millicores": "1000",
-		"cpu_usage_millicores":   "200",
-		"memory_request_bytes":   "2147483648",
-		"memory_usage_bytes":     "734003200",
+		"cpu_request_millicores": "3000",
+		"cpu_usage_millicores":   "600",
+		"memory_request_bytes":   "6442450944",
+		"memory_usage_bytes":     "2202009600",
 		"replicas":               "3",
 	}
 	query := r.URL.Query().Get("query")

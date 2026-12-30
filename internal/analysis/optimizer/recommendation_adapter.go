@@ -14,11 +14,12 @@ func ToCPURecommendation(
 	}
 
 	return &domain.Recommendation{
-		Rule:          "CPU_HISTORICAL_OPTIMIZATION",
-		Workload:      workload.Namespace + "/" + workload.Name,
-		WorkloadType:  workload.Type,
-		ContainerName: workload.ContainerName,
-		Description:   recommendation.Reason,
+		Rule:                     "CPU_HISTORICAL_OPTIMIZATION",
+		Workload:                 workload.Namespace + "/" + workload.Name,
+		WorkloadType:             workload.Type,
+		ContainerName:            workload.ContainerName,
+		ResourceMetricsAreTotals: workload.ResourceMetricsAreTotals,
+		Description:              recommendation.Reason,
 		Severity: determineSeverity(
 			recommendation.ReductionPercentage,
 		),
@@ -42,11 +43,12 @@ func ToMemoryRecommendation(
 	}
 
 	return &domain.Recommendation{
-		Rule:          "MEMORY_HISTORICAL_OPTIMIZATION",
-		Workload:      workload.Namespace + "/" + workload.Name,
-		WorkloadType:  workload.Type,
-		ContainerName: workload.ContainerName,
-		Description:   recommendation.Reason,
+		Rule:                     "MEMORY_HISTORICAL_OPTIMIZATION",
+		Workload:                 workload.Namespace + "/" + workload.Name,
+		WorkloadType:             workload.Type,
+		ContainerName:            workload.ContainerName,
+		ResourceMetricsAreTotals: workload.ResourceMetricsAreTotals,
+		Description:              recommendation.Reason,
 		Severity: determineSeverity(
 			recommendation.ReductionPercentage,
 		),

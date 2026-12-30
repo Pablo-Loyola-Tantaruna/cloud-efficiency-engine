@@ -111,3 +111,18 @@ func TestToCPURecommendation_ShouldReturnNilWhenRecommendationIsNil(
 		)
 	}
 }
+
+func TestRecommendationAdaptersPreserveResourceScope(t *testing.T) {
+	for _, aggregate := range []bool{false, true} {
+		workload := domain.WorkloadMetrics{Namespace: "payments", Name: "api", ResourceMetricsAreTotals: aggregate}
+		recommendation := &ResourceRecommendation{CurrentRequest: 1000, Recommended: 500}
+		for _, converted := range []*domain.Recommendation{
+			ToCPURecommendation(workload, recommendation),
+			ToMemoryRecommendation(workload, recommendation),
+		} {
+			if converted.ResourceMetricsAreTotals != aggregate {
+				t.Errorf("scope %t was not preserved: %+v", aggregate, converted)
+			}
+		}
+	}
+}

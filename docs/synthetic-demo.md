@@ -19,8 +19,10 @@ goes to stdout, so the JSON can be saved or piped into another tool. The metrics
 option performs the same analysis, then prints its metrics instead of the report.
 
 The synthetic `synthetic-demo/example-api` deployment has three replicas,
-1000m requested CPU with 200m usage, 2 GiB requested memory with 700 MiB usage,
-and constant measurements for 48 hours at five-minute steps. Its illustrative
+each with 1000m requested CPU and 200m usage, plus 2 GiB requested memory
+and 700 MiB usage. The fixture emits the summed workload totals (3000m/600m
+CPU and 6 GiB/2100 MiB memory) and constant measurements for 48 hours at
+five-minute steps. Its illustrative
 prices are USD 0.04/core-hour and USD 0.005/GiB-hour, using 730 hours/month;
 the current monthly request-cost estimate is USD 109.50. The engine calculates
 recommendations and potential savings from these inputs, not actual cloud bills.

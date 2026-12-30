@@ -54,6 +54,7 @@ func (r MemoryOverprovisioningRule) Evaluate(
 		),
 		Severity:                    domain.SeverityWarning,
 		Confidence:                  domain.ConfidenceHigh,
+		ResourceMetricsAreTotals:    workload.ResourceMetricsAreTotals,
 		CurrentMemoryRequestBytes:   workload.MemoryRequestBytes,
 		SuggestedMemoryRequestBytes: suggestedRequest,
 	}

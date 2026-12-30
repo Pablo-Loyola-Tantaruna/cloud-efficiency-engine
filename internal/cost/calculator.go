@@ -22,7 +22,7 @@ func NewCalculator(hoursPerMonth float64) *Calculator {
 }
 
 func (c *Calculator) Estimate(workload domain.WorkloadMetrics, recommendations []domain.Recommendation, prices pricing.ResourcePricing) CostEstimate {
-	current := c.workloadCost(workload.CPURequestMillicores, workload.MemoryRequestBytes, workload.Replicas, prices)
+	current := c.workloadCost(workload.CPURequestMillicores, workload.MemoryRequestBytes, resourceQuantityMultiplier(workload), prices)
 	optimizedCPU := workload.CPURequestMillicores
 	optimizedMemory := workload.MemoryRequestBytes
 	for _, recommendation := range recommendations {
@@ -36,7 +36,7 @@ func (c *Calculator) Estimate(workload domain.WorkloadMetrics, recommendations [
 			optimizedMemory = recommendation.SuggestedMemoryRequestBytes
 		}
 	}
-	optimized := c.workloadCost(optimizedCPU, optimizedMemory, workload.Replicas, prices)
+	optimized := c.workloadCost(optimizedCPU, optimizedMemory, resourceQuantityMultiplier(workload), prices)
 	savings := current - optimized
 	if savings < 0 {
 		savings = 0
@@ -62,10 +62,11 @@ func enrichRecommendation(recommendation *domain.Recommendation, workload domain
 	if recommendation == nil {
 		return
 	}
+	recommendation.ResourceMetricsAreTotals = workload.ResourceMetricsAreTotals
 	if recommendation.SafetyScore <= 0 {
 		recommendation.SafetyScore = domain.SafetyScoreForConfidence(recommendation.Confidence)
 	}
-	current := workloadCostWithHours(workload.CPURequestMillicores, workload.MemoryRequestBytes, workload.Replicas, prices, hoursPerMonth)
+	current := workloadCostWithHours(workload.CPURequestMillicores, workload.MemoryRequestBytes, resourceQuantityMultiplier(workload), prices, hoursPerMonth)
 	optimizedCPU := workload.CPURequestMillicores
 	optimizedMemory := workload.MemoryRequestBytes
 	if recommendation.SuggestedCPURequestMillicores > 0 && recommendation.SuggestedCPURequestMillicores < optimizedCPU {
@@ -74,7 +75,7 @@ func enrichRecommendation(recommendation *domain.Recommendation, workload domain
 	if recommendation.SuggestedMemoryRequestBytes > 0 && recommendation.SuggestedMemoryRequestBytes < optimizedMemory {
 		optimizedMemory = recommendation.SuggestedMemoryRequestBytes
 	}
-	optimized := workloadCostWithHours(optimizedCPU, optimizedMemory, workload.Replicas, prices, hoursPerMonth)
+	optimized := workloadCostWithHours(optimizedCPU, optimizedMemory, resourceQuantityMultiplier(workload), prices, hoursPerMonth)
 	savings := current - optimized
 	if savings <= 0 || current <= 0 {
 		recommendation.MonthlySavingsUSD = 0
@@ -107,6 +108,16 @@ func recommendationPriority(annualSavings float64, confidence domain.Confidence)
 	default:
 		return domain.RecommendationPriorityLow
 	}
+}
+
+// The Prometheus recording rules already sum the resources across observed pods.
+// Multiplying by desired replicas would count those resources again. Preserve
+// the existing per-replica estimate for callers supplying unaggregated values.
+func resourceQuantityMultiplier(workload domain.WorkloadMetrics) int {
+	if workload.ResourceMetricsAreTotals {
+		return 1
+	}
+	return workload.Replicas
 }
 
 func workloadCostWithHours(cpuMillicores int64, memoryBytes int64, replicas int, prices pricing.ResourcePricing, hoursPerMonth float64) float64 {

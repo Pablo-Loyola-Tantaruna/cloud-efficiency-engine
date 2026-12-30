@@ -22,6 +22,11 @@ type WorkloadMetrics struct {
 
 	Replicas int `json:"replicas"`
 
+	// ResourceMetricsAreTotals marks CPU and memory measurements already summed
+	// across the workload's observed pods rather than measured per replica.
+	// Replicas is then informational (e.g. desired Deployment replicas).
+	ResourceMetricsAreTotals bool `json:"resourceMetricsAreTotals,omitempty"`
+
 	// NodeGroup is populated when the metrics source can identify a unique
 	// node group / node pool for the workload. It remains empty when placement
 	// is unavailable or ambiguous.
