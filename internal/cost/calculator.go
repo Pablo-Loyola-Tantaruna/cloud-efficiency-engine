@@ -29,6 +29,11 @@ func (c *Calculator) Estimate(workload domain.WorkloadMetrics, recommendations [
 		if recommendation.Workload != workloadKey(workload) {
 			continue
 		}
+		// Low-confidence evidence is an investigation lead, not an optimized
+		// cost scenario. The individual exploratory estimate remains available.
+		if recommendation.Confidence == domain.ConfidenceLow {
+			continue
+		}
 		if recommendation.SuggestedCPURequestMillicores > 0 {
 			optimizedCPU = recommendation.SuggestedCPURequestMillicores
 		}

@@ -20,6 +20,12 @@ func NewEngine(
 	}
 }
 
+// HasSufficientSamples checks the policy's minimum evidence for a historical
+// decision to override a snapshot. Callers must also check optimization succeeded.
+func (e *Engine) HasSufficientSamples(samples int) bool {
+	return samples > 0 && confidenceForSamples(samples, e.policy) != "LOW"
+}
+
 func (e *Engine) Optimize(
 	workload domain.WorkloadMetrics,
 	history domain.WorkloadHistory,

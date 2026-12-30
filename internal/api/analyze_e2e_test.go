@@ -143,7 +143,7 @@ func TestAPI_Analyze_EndToEnd_ShouldReturnAnalysisReport(
 	body :=
 		`{
 			"namespace": "cloud-efficiency-engine",
-			"lookbackHours": 24,
+			"lookbackHours": 48,
 			"stepSeconds": 300
 		}`
 
@@ -577,7 +577,7 @@ func buildAPIHistory(
 		make(
 			[]domain.MetricSample,
 			0,
-			288,
+			576,
 		)
 
 	values :=
@@ -589,12 +589,12 @@ func buildAPIHistory(
 			1.00,
 		}
 
-	for i := 0; i < 288; i++ {
+	for i := 0; i < 576; i++ {
 
 		timestamp :=
 			now.Add(
 				-time.Duration(
-					288-i,
+					576-i,
 				) * 5 * time.Minute,
 			)
 

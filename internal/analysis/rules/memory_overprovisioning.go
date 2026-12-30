@@ -23,7 +23,8 @@ func (r MemoryOverprovisioningRule) Evaluate(
 	workload domain.WorkloadMetrics,
 ) *domain.Recommendation {
 
-	if workload.MemoryRequestBytes <= 0 {
+	// A zero snapshot can also mean the metric was not collected.
+	if workload.MemoryRequestBytes <= 0 || workload.MemoryUsageBytes <= 0 {
 		return nil
 	}
 
@@ -49,11 +50,11 @@ func (r MemoryOverprovisioningRule) Evaluate(
 		),
 		Description: fmt.Sprintf(
 			"Memory utilization is %.1f%% of the requested memory. "+
-				"The workload may be overprovisioned.",
+				"Single-observation advisory; validate with historical usage before changing requests.",
 			utilization*100,
 		),
 		Severity:                    domain.SeverityWarning,
-		Confidence:                  domain.ConfidenceHigh,
+		Confidence:                  domain.ConfidenceLow,
 		ResourceMetricsAreTotals:    workload.ResourceMetricsAreTotals,
 		CurrentMemoryRequestBytes:   workload.MemoryRequestBytes,
 		SuggestedMemoryRequestBytes: suggestedRequest,

@@ -43,10 +43,10 @@ func TestCPUOverprovisioningRule_WhenCPUUtilizationIsBelowThreshold_ShouldRecomm
 		)
 	}
 
-	if result.Confidence != domain.ConfidenceHigh {
+	if result.Confidence != domain.ConfidenceLow {
 		t.Errorf(
 			"expected confidence %s, got %s",
-			domain.ConfidenceHigh,
+			domain.ConfidenceLow,
 			result.Confidence,
 		)
 	}

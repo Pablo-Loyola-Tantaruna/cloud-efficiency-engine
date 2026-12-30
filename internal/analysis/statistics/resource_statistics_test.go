@@ -1,6 +1,7 @@
 package statistics
 
 import (
+	"math"
 	"testing"
 )
 
@@ -92,5 +93,16 @@ func TestCalculateResourceStatistics_ShouldReturnErrorForEmptyValues(
 		t.Fatal(
 			"expected error for empty values",
 		)
+	}
+}
+
+func TestCalculateResourceStatisticsRejectsInvalidUsage(t *testing.T) {
+	for _, invalid := range []float64{-1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := CalculateResourceStatistics([]float64{100, invalid, 0}); err == nil {
+			t.Errorf("expected error for invalid usage %v", invalid)
+		}
+	}
+	if stats, err := CalculateResourceStatistics([]float64{0, 0, 0}); err != nil || stats.Samples != 3 || stats.P99 != 0 {
+		t.Errorf("measured zero must remain valid: %+v, %v", stats, err)
 	}
 }

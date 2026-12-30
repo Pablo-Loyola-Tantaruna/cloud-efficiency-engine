@@ -40,6 +40,10 @@ func TestMemoryOverprovisioningRule_WhenMemoryUtilizationIsBelowThreshold_Should
 			result.Severity,
 		)
 	}
+	if result.Confidence != domain.ConfidenceLow {
+		t.Errorf("expected low confidence, got %s", result.Confidence)
+	}
+
 }
 
 func TestMemoryOverprovisioningRule_WhenMemoryUtilizationIsAboveThreshold_ShouldNotRecommendOptimization(t *testing.T) {
