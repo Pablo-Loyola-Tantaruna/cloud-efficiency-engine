@@ -150,3 +150,70 @@ func TestBuildNodeGroupRightsizingRecommendations_ShouldRejectInvalidCapacity(t 
 		t.Fatal("expected validation error")
 	}
 }
+
+func TestBuildNodeGroupRightsizingRecommendationsAggregatesSplitAssignments(t *testing.T) {
+	groups := []cost.NodeGroupCapacity{
+		{
+			Name: "general", CPUCapacityMillicores: 8000,
+			MemoryCapacityBytes: 16 * 1024 * 1024 * 1024,
+			NodeCount:           4, MonthlyCostUSD: 400,
+		},
+	}
+	// Three workloads occupying most of the group's capacity: none of the
+	// three is sufficient evidence of idle nodes by itself.
+	first := WorkloadAnalysisView{CurrentCPURequestMillicores: 2500, CurrentMemoryRequestBytes: 5 * 1024 * 1024 * 1024}
+	second := WorkloadAnalysisView{CurrentCPURequestMillicores: 2500, CurrentMemoryRequestBytes: 5 * 1024 * 1024 * 1024}
+	third := WorkloadAnalysisView{CurrentCPURequestMillicores: 500, CurrentMemoryRequestBytes: 1024 * 1024 * 1024}
+	for _, tc := range []struct {
+		name        string
+		assignments []NodeGroupWorkloadView
+	}{
+		{"single assignment", []NodeGroupWorkloadView{{GroupName: "general", Workloads: []WorkloadAnalysisView{first, second, third}}}},
+		{"split assignments", []NodeGroupWorkloadView{
+			{GroupName: "general", Workloads: []WorkloadAnalysisView{first, second}},
+			{GroupName: "general", Workloads: []WorkloadAnalysisView{third}},
+		}},
+		{"reversed split assignments", []NodeGroupWorkloadView{
+			{GroupName: "general", Workloads: []WorkloadAnalysisView{third}},
+			{GroupName: "general", Workloads: []WorkloadAnalysisView{first, second}},
+		}},
+		{"empty assignment", []NodeGroupWorkloadView{
+			{GroupName: "general", Workloads: []WorkloadAnalysisView{first, second, third}},
+			{GroupName: "general"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := BuildNodeGroupRightsizingRecommendations(groups, tc.assignments)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 0 {
+				t.Fatalf("all four nodes are required with the safety margin: got %+v", got)
+			}
+		})
+	}
+}
+
+func TestBuildNodeGroupRightsizingRecommendationsUsesCombinedDemand(t *testing.T) {
+	groups := []cost.NodeGroupCapacity{{
+		Name: "general", CPUCapacityMillicores: 8000,
+		MemoryCapacityBytes: 16 * 1024 * 1024 * 1024,
+		NodeCount:           4, MonthlyCostUSD: 400,
+	}}
+	assigned := []NodeGroupWorkloadView{
+		{GroupName: "general", Workloads: []WorkloadAnalysisView{{
+			CurrentCPURequestMillicores: 1000, CurrentMemoryRequestBytes: 2 * 1024 * 1024 * 1024,
+		}}},
+		{GroupName: "general", Workloads: []WorkloadAnalysisView{{
+			CurrentCPURequestMillicores: 1000, CurrentMemoryRequestBytes: 2 * 1024 * 1024 * 1024,
+		}}},
+	}
+	assigned = append(assigned, NodeGroupWorkloadView{GroupName: "general"})
+	got, err := BuildNodeGroupRightsizingRecommendations(groups, assigned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].SuggestedNodeCount != 2 || got[0].MonthlySavingsUSD != 200 {
+		t.Fatalf("expected two nodes and $200/month potential savings: got %+v", got)
+	}
+}
