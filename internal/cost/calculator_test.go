@@ -349,3 +349,24 @@ func TestCalculator_EnrichRecommendations_ShouldMarkLowConfidenceNonActionable(
 		t.Fatalf("expected low priority, got %q", result[0].Priority)
 	}
 }
+
+func TestCalculatorRetainsPerReplicaCost(t *testing.T) {
+	c := NewCalculator(730)
+	for _, tc := range []struct {
+		replicas int
+		want     float64
+	}{
+		{replicas: 3, want: 109.50},
+		{replicas: 1, want: 36.50},
+		{replicas: 0, want: 0},
+	} {
+		w := domain.WorkloadMetrics{
+			Namespace: "payments", Name: "api", CPURequestMillicores: 1000,
+			MemoryRequestBytes: 2147483648, Replicas: tc.replicas,
+		}
+		result := c.Estimate(w, nil, pricing.ResourcePricing{CPUPerCoreHour: .04, MemoryPerGBHour: .005})
+		if result.CurrentMonthlyCostUSD != tc.want || result.OptimizedMonthlyCostUSD != tc.want || result.PotentialSavingsUSD != 0 {
+			t.Errorf("replicas %d: want current and optimized %v with no savings; got %+v", tc.replicas, tc.want, result)
+		}
+	}
+}

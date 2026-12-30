@@ -58,6 +58,10 @@ type Recommendation struct {
 	WorkloadType  WorkloadType `json:"workloadType,omitempty"`
 	ContainerName string       `json:"containerName,omitempty"`
 
+	// ResourceMetricsAreTotals means the resource request values are workload
+	// totals for estimation and cannot safely be used in container actions.
+	ResourceMetricsAreTotals bool `json:"resourceMetricsAreTotals,omitempty"`
+
 	CurrentCPURequestMillicores   int64 `json:"currentCpuRequestMillicores,omitempty"`
 	SuggestedCPURequestMillicores int64 `json:"suggestedCpuRequestMillicores,omitempty"`
 

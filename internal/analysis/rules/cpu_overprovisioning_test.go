@@ -75,3 +75,20 @@ func TestCPUOverprovisioningRule_WhenCPUUtilizationIsAboveThreshold_ShouldNotRec
 		)
 	}
 }
+
+func TestOverprovisioningRulesPreserveResourceScope(t *testing.T) {
+	for _, aggregate := range []bool{false, true} {
+		workload := domain.WorkloadMetrics{Namespace: "payments", Name: "api",
+			ResourceMetricsAreTotals: aggregate, CPURequestMillicores: 1000, CPUUsageMillicores: 100,
+			MemoryRequestBytes: 2147483648, MemoryUsageBytes: 536870912,
+		}
+		for _, recommendation := range []*domain.Recommendation{
+			NewCPUOverprovisioningRule().Evaluate(workload),
+			NewMemoryOverprovisioningRule().Evaluate(workload),
+		} {
+			if recommendation == nil || recommendation.ResourceMetricsAreTotals != aggregate {
+				t.Errorf("scope %t was not preserved: %+v", aggregate, recommendation)
+			}
+		}
+	}
+}

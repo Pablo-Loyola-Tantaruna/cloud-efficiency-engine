@@ -383,6 +383,10 @@ components:
           format: int32
           minimum: 0
 
+        resourceMetricsAreTotals:
+          type: boolean
+          description: CPU and memory measurements are already summed across observed workload pods.
+
         cpuRequestMillicores:
           type: integer
           format: int64
@@ -485,6 +489,10 @@ components:
             - LOW
             - MEDIUM
             - HIGH
+
+        resourceMetricsAreTotals:
+          type: boolean
+          description: Request values describe workload totals for estimation, not container-level mutation.
 
         currentCpuRequestMillicores:
           type: integer

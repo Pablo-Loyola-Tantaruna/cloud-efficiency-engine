@@ -28,12 +28,21 @@ func TestDemoReport(t *testing.T) {
 	if workload.Workload.Namespace != demoNamespace || workload.Workload.Name != demoWorkload {
 		t.Fatalf("unexpected synthetic workload: %+v", workload.Workload)
 	}
+	if workload.Workload.Replicas != 3 || !workload.Workload.ResourceMetricsAreTotals ||
+		workload.Workload.CPURequestMillicores != 3000 || workload.Workload.MemoryRequestBytes != 6442450944 {
+		t.Fatalf("expected observed resource totals, got %+v", workload.Workload)
+	}
 	if workload.History == nil || len(workload.History.CPUUsageMillicores) != 577 ||
 		len(workload.History.MemoryUsageBytes) != 577 {
 		t.Fatal("expected a full 48-hour synthetic history")
 	}
 	if len(workload.Recommendations) < 2 || workload.Cost == nil {
 		t.Fatal("expected CPU and memory recommendations with a cost estimate")
+	}
+	for _, recommendation := range workload.Recommendations {
+		if !recommendation.ResourceMetricsAreTotals {
+			t.Fatalf("expected workload-total recommendation, got %+v", recommendation)
+		}
 	}
 	if summary.CurrentMonthlyCostUSD != 109.50 || summary.PotentialSavingsUSD <= 0 ||
 		summary.OptimizedMonthlyCostUSD <= 0 ||

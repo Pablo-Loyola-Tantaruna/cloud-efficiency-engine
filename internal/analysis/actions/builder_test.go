@@ -97,3 +97,20 @@ func TestFromRecommendation_ShouldProduceDeterministicID(t *testing.T) {
 		t.Fatalf("expected deterministic IDs, got %q and %q", first.ID, second.ID)
 	}
 }
+
+func TestFromRecommendationRejectsWorkloadTotals(t *testing.T) {
+	for _, rule := range []string{"CPU_HISTORICAL_OPTIMIZATION", "CPU_RIGHTSIZING", "MEMORY_HISTORICAL_OPTIMIZATION", "MEMORY_RIGHTSIZING"} {
+		t.Run(rule, func(t *testing.T) {
+			recommendation := domain.Recommendation{
+				Rule: rule, Workload: "payments/api", WorkloadType: domain.WorkloadDeployment,
+				Actionable: true, ResourceMetricsAreTotals: true,
+				CurrentCPURequestMillicores: 1000, SuggestedCPURequestMillicores: 500,
+				CurrentMemoryRequestBytes: 2147483648, SuggestedMemoryRequestBytes: 1073741824,
+			}
+			action, err := FromRecommendation(recommendation, domain.CloudProviderAWS, "prod")
+			if err == nil || action != nil {
+				t.Fatalf("expected no action for aggregated requests, got %+v, %v", action, err)
+			}
+		})
+	}
+}

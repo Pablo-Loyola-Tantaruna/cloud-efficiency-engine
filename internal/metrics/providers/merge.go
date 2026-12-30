@@ -25,7 +25,7 @@ func mergeMetrics(cpuRequests []prometheusResult, cpuUsage []prometheusResult, m
 		name := metric["workload"]
 		key := namespace + "/" + name
 		if workloads[key] == nil {
-			workloads[key] = &workloadMergeData{metrics: domain.WorkloadMetrics{Namespace: namespace, Name: name}}
+			workloads[key] = &workloadMergeData{metrics: domain.WorkloadMetrics{Namespace: namespace, Name: name, ResourceMetricsAreTotals: true}}
 		}
 		applyNodeGroupLabel(workloads[key], metric)
 		applyContainerLabel(workloads[key], metric)

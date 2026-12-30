@@ -49,6 +49,9 @@ func FromRecommendation(
 		action.CurrentValue = recommendation.CurrentNodeCount
 		action.DesiredValue = recommendation.SuggestedNodeCount
 	case "CPU_HISTORICAL_OPTIMIZATION", "CPU_RIGHTSIZING":
+		if recommendation.ResourceMetricsAreTotals {
+			return nil, fmt.Errorf("workload totals cannot be used as container resource requests")
+		}
 		if recommendation.CurrentCPURequestMillicores <= 0 || recommendation.SuggestedCPURequestMillicores <= 0 {
 			return nil, fmt.Errorf("CPU recommendation has invalid request values")
 		}
@@ -57,6 +60,9 @@ func FromRecommendation(
 		action.CurrentValue = recommendation.CurrentCPURequestMillicores
 		action.DesiredValue = recommendation.SuggestedCPURequestMillicores
 	case "MEMORY_HISTORICAL_OPTIMIZATION", "MEMORY_RIGHTSIZING":
+		if recommendation.ResourceMetricsAreTotals {
+			return nil, fmt.Errorf("workload totals cannot be used as container resource requests")
+		}
 		if recommendation.CurrentMemoryRequestBytes <= 0 || recommendation.SuggestedMemoryRequestBytes <= 0 {
 			return nil, fmt.Errorf("memory recommendation has invalid request values")
 		}

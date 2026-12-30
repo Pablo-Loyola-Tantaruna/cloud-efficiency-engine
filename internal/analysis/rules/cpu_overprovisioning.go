@@ -54,6 +54,7 @@ func (r CPUOverprovisioningRule) Evaluate(
 		),
 		Severity:                      domain.SeverityWarning,
 		Confidence:                    domain.ConfidenceHigh,
+		ResourceMetricsAreTotals:      workload.ResourceMetricsAreTotals,
 		CurrentCPURequestMillicores:   workload.CPURequestMillicores,
 		SuggestedCPURequestMillicores: suggestedRequest,
 	}
