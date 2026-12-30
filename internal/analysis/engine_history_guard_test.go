@@ -112,6 +112,30 @@ func TestEngineHistoricalEvidenceGuardsSnapshotRecommendations(t *testing.T) {
 			if !trustedCPU && !trustedMemory && (report.Summary.PotentialSavingsUSD != 0 || report.Summary.OptimizedMonthlyCostUSD != 36.50) {
 				t.Errorf("false savings: %+v", report.Summary)
 			}
+			wantOptimizable := 0
+			if trustedCPU || trustedMemory {
+				wantOptimizable = 1
+			}
+			if report.Summary.OptimizableWorkloads != wantOptimizable || len(report.NamespaceBreakdown) != 1 || report.NamespaceBreakdown[0].OptimizableWorkloads != wantOptimizable {
+				t.Errorf("optimizable count should exclude advisory-only workloads: summary=%+v namespace=%+v", report.Summary, report.NamespaceBreakdown)
+			}
+			wantAdvisoryOnly := 0
+			if wantOptimizable == 0 && (tc.wantCPU != "" || tc.wantMemory != "") {
+				wantAdvisoryOnly = 1
+			}
+			wantInsufficient := 0
+			if !tc.trusted {
+				wantInsufficient = 1
+			}
+			if report.Summary.AdvisoryOnlyWorkloads != wantAdvisoryOnly || report.Summary.InsufficientDataWorkloads != wantInsufficient {
+				t.Errorf("unexpected evidence counts: %+v", report.Summary)
+			}
+			if len(report.NamespaceBreakdown) == 1 {
+				b := report.NamespaceBreakdown[0]
+				if b.AdvisoryOnlyWorkloads != wantAdvisoryOnly || b.InsufficientDataWorkloads != wantInsufficient {
+					t.Errorf("namespace evidence counts diverge: %+v", b)
+				}
+			}
 			if (trustedCPU || trustedMemory) && report.Summary.PotentialSavingsUSD <= 0 {
 				t.Errorf("valid history should retain positive potential savings: %+v", report.Summary)
 			}

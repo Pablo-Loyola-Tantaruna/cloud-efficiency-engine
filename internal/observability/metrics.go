@@ -158,7 +158,7 @@ func NewMetrics() *Metrics {
 				prometheus.GaugeOpts{
 					Name: "cee_optimizable_workload_count",
 
-					Help: "Number of optimizable workloads by namespace.",
+					Help: "Number of workloads with medium- or high-confidence optimization recommendations by namespace.",
 				},
 				[]string{
 					"namespace",
@@ -217,7 +217,7 @@ func NewMetrics() *Metrics {
 				prometheus.GaugeOpts{
 					Name: "cee_workload_optimizable",
 
-					Help: "Whether a workload has one or more optimization recommendations.",
+					Help: "Whether a workload has a medium- or high-confidence optimization recommendation.",
 				},
 				[]string{
 					"namespace",
@@ -635,12 +635,10 @@ func (m *Metrics) Update(
 		optimizable :=
 			float64(0)
 
-		if len(
-			workload.Recommendations,
-		) > 0 {
-
+		if workload.HasTrustedOptimization() {
 			optimizable = 1
-
+		}
+		if len(workload.Recommendations) > 0 {
 			workloadsWithRecommendations++
 		}
 

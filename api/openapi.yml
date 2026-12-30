@@ -259,6 +259,11 @@ components:
         summary:
           $ref: "#/components/schemas/AnalysisSummary"
 
+        namespaceBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamespaceCostBreakdown"
+
         workloads:
           type: array
 
@@ -287,6 +292,19 @@ components:
           type: integer
           format: int32
           minimum: 0
+          description: Workloads with at least one medium- or high-confidence optimization recommendation; not necessarily executable or priced.
+
+        advisoryOnlyWorkloads:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Workloads with recommendations but none of medium or high confidence.
+
+        insufficientDataWorkloads:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Workloads with status INSUFFICIENT_DATA, independent of recommendation counts.
 
         currentMonthlyCostUsd:
           type: number
@@ -303,6 +321,48 @@ components:
           format: double
           minimum: 0
 
+        savingsPercentage:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+
+    NamespaceCostBreakdown:
+      type: object
+      properties:
+        namespace:
+          type: string
+        workloadCount:
+          type: integer
+          format: int32
+          minimum: 0
+        optimizableWorkloads:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Workloads with at least one medium- or high-confidence optimization recommendation.
+        advisoryOnlyWorkloads:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Workloads with recommendations but none of medium or high confidence.
+        insufficientDataWorkloads:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Workloads with status INSUFFICIENT_DATA, independently of recommendation counts.
+        currentMonthlyCostUsd:
+          type: number
+          format: double
+          minimum: 0
+        optimizedMonthlyCostUsd:
+          type: number
+          format: double
+          minimum: 0
+        potentialSavingsUsd:
+          type: number
+          format: double
+          minimum: 0
         savingsPercentage:
           type: number
           format: double

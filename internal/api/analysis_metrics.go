@@ -128,7 +128,7 @@ func (m *AnalysisMetrics) WriteMetrics(
 					10,
 				)+
 				"\n\n"+
-				"# HELP cee_optimizable_workloads_total Total number of workloads identified as optimizable.\n"+
+				"# HELP cee_optimizable_workloads_total Total number of workloads with medium- or high-confidence optimization recommendations.\n"+
 				"# TYPE cee_optimizable_workloads_total counter\n"+
 				"cee_optimizable_workloads_total "+
 				strconv.FormatUint(

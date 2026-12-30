@@ -32,6 +32,10 @@ type AnalysisSummary struct {
 
 	OptimizableWorkloads int `json:"optimizableWorkloads"`
 
+	AdvisoryOnlyWorkloads int `json:"advisoryOnlyWorkloads"`
+
+	InsufficientDataWorkloads int `json:"insufficientDataWorkloads"`
+
 	CurrentMonthlyCostUSD float64 `json:"currentMonthlyCostUsd"`
 
 	OptimizedMonthlyCostUSD float64 `json:"optimizedMonthlyCostUsd"`
@@ -62,6 +66,18 @@ const (
 
 	WorkloadAnalysisStatusInsufficientData = "INSUFFICIENT_DATA"
 )
+
+// HasTrustedOptimization reports whether a workload has an optimization
+// recommendation supported by medium- or high-confidence evidence. It does
+// not imply an executable action or a nonzero price estimate.
+func (workload WorkloadAnalysis) HasTrustedOptimization() bool {
+	for _, recommendation := range workload.Recommendations {
+		if recommendation.Confidence == domain.ConfidenceMedium || recommendation.Confidence == domain.ConfidenceHigh {
+			return true
+		}
+	}
+	return false
+}
 
 func (report AnalysisReport) MarshalJSON() ([]byte, error) {
 	type alias AnalysisReport

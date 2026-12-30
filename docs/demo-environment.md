@@ -736,6 +736,8 @@ The summary contains:
 ```text
 totalWorkloads
 optimizableWorkloads
+advisoryOnlyWorkloads
+insufficientDataWorkloads
 currentMonthlyCostUsd
 optimizedMonthlyCostUsd
 potentialSavingsUsd
@@ -743,6 +745,11 @@ savingsPercentage
 ```
 
 ---
+
+The optimizable counts and corresponding metrics require at least one
+medium/high-confidence optimization recommendation. Advisory-only workloads
+are kept visible in recommendation metrics and reported separately. Insufficient
+historical evidence is an independent status, not a claim of zero waste.
 
 ## 21. Verify workload recommendations
 
