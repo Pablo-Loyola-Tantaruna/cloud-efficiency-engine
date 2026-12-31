@@ -151,31 +151,18 @@ func (c *CostExplorerBillingClient) GetCost(
 			)
 	}
 
-	start :=
-		query.Start.UTC()
-
-	end :=
-		query.End.UTC()
-
-	startDate :=
-		start.Format(
-			"2006-01-02",
-		)
-
-	endDate :=
-		end.Format(
-			"2006-01-02",
-		)
-
-	if startDate == endDate {
-
-		endDate =
-			end.Add(
-				24 * time.Hour,
-			).Format(
-				"2006-01-02",
-			)
+	// Cost Explorer accepts UTC dates (start inclusive, end exclusive), not
+	// timestamps. Preserve the selected date interval in the report so daily
+	// billing is never divided by a partial-day analysis window. The requested
+	// AWS dates remain unchanged, including the existing same-day fallback.
+	start := query.Start.UTC().Truncate(24 * time.Hour)
+	end := query.End.UTC().Truncate(24 * time.Hour)
+	if start.Equal(end) {
+		end = end.Add(24 * time.Hour)
 	}
+
+	startDate := start.Format("2006-01-02")
+	endDate := end.Format("2006-01-02")
 
 	input :=
 		&costexplorer.GetCostAndUsageInput{

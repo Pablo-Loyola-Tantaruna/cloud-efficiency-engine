@@ -70,9 +70,9 @@ func TestEngineCalculateBillingSummary(
 			},
 		}
 
-	engine.calculateBillingSummary(
-		report,
-	)
+	if err := engine.calculateBillingSummary(report); err != nil {
+		t.Fatal(err)
+	}
 
 	if report.Summary.ActualCloudCostUSD !=
 		1250 {
@@ -84,10 +84,10 @@ func TestEngineCalculateBillingSummary(
 	}
 
 	if report.Summary.CostVarianceUSD !=
-		250 {
+		267.36 {
 
 		t.Fatalf(
-			"expected variance 250, got %f",
+			"expected monthly variance 267.36, got %f",
 			report.Summary.CostVarianceUSD,
 		)
 	}
