@@ -10,6 +10,7 @@ import (
 
 	"cloud-efficiency-engine/internal/analysis/actions"
 	"cloud-efficiency-engine/internal/domain"
+	"cloud-efficiency-engine/internal/security"
 )
 
 type fakeActionPlanRepository struct{ plans map[string]domain.ActionPlan }
@@ -220,5 +221,150 @@ func TestFinOpsHandler_DryRunRejectsStoredDuplicateActionIDs(t *testing.T) {
 	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/action-plans/"+plan.ID+"/dry-run", nil))
 	if recorder.Code != http.StatusConflict {
 		t.Fatalf("expected stored duplicate action IDs to prevent dry-run, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+type testPlanCreation struct {
+	Created bool              `json:"created"`
+	Plan    domain.ActionPlan `json:"plan"`
+}
+
+func postTestPlan(t *testing.T, mux *http.ServeMux, tenant string, action domain.Action, wantStatus int) testPlanCreation {
+	t.Helper()
+	payload := map[string]any{"provider": "aws", "cluster": "cluster-1", "actions": []domain.Action{action}}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/action-plans", bytes.NewReader(body))
+	if tenant != "" {
+		request = request.WithContext(security.WithPrincipal(request.Context(), security.Principal{Subject: "operator", Tenant: tenant}))
+	}
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, request)
+	if recorder.Code != wantStatus {
+		t.Fatalf("expected status %d, got %d: %s", wantStatus, recorder.Code, recorder.Body.String())
+	}
+	var response testPlanCreation
+	if wantStatus == http.StatusCreated {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return response
+}
+
+func assertTestPlanVisibility(t *testing.T, mux *http.ServeMux, tenant, planID string, wantStatus int) {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/action-plans/"+planID, nil)
+	request = request.WithContext(security.WithPrincipal(request.Context(), security.Principal{Subject: "operator", Tenant: tenant}))
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, request)
+	if recorder.Code != wantStatus {
+		t.Fatalf("GET plan %q as tenant %q: expected %d, got %d: %s", planID, tenant, wantStatus, recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestFinOpsHandler_IdenticalPlansForDifferentTenantsAreIndependent(t *testing.T) {
+	t.Parallel()
+	handler, plans, _ := newTestFinOpsHandler()
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	first := postTestPlan(t, mux, "tenant-a", newTestAction(), http.StatusCreated)
+	second := postTestPlan(t, mux, "tenant-b", newTestAction(), http.StatusCreated)
+	if !first.Created || !second.Created || first.Plan.ID == second.Plan.ID || len(plans.plans) != 2 {
+		t.Errorf("expected independent persisted plans: first=%+v second=%+v persisted=%d", first, second, len(plans.plans))
+	}
+	assertTestPlanVisibility(t, mux, "tenant-a", first.Plan.ID, http.StatusOK)
+	assertTestPlanVisibility(t, mux, "tenant-b", second.Plan.ID, http.StatusOK)
+	assertTestPlanVisibility(t, mux, "tenant-a", second.Plan.ID, http.StatusNotFound)
+	assertTestPlanVisibility(t, mux, "tenant-b", first.Plan.ID, http.StatusNotFound)
+}
+
+func TestFinOpsHandler_RetryReturnsPersistedStateAndChangedPayloadNeedsApproval(t *testing.T) {
+	t.Parallel()
+	handler, plans, _ := newTestFinOpsHandler()
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	initial := postTestPlan(t, mux, "tenant-a", newTestAction(), http.StatusCreated)
+	stored := plans.plans[initial.Plan.ID]
+	stored.Status = domain.ActionPlanReadyToApply
+	plans.plans[stored.ID] = stored
+
+	retry := postTestPlan(t, mux, "tenant-a", newTestAction(), http.StatusCreated)
+	if retry.Created || retry.Plan.ID != stored.ID || retry.Plan.Status != domain.ActionPlanReadyToApply {
+		t.Errorf("retry must return persisted state and ID: %+v", retry)
+	}
+
+	changed := newTestAction()
+	changed.DesiredValue = 4
+	changed.MonthlySavingsUSD = 200
+	changed.AnnualizedSavingsUSD = 2400
+	fresh := postTestPlan(t, mux, "tenant-a", changed, http.StatusCreated)
+	if !fresh.Created || fresh.Plan.ID == stored.ID || fresh.Plan.Status != domain.ActionPlanPreview || len(plans.plans) != 2 {
+		t.Fatalf("changed action with original action ID must require new approval: %+v", fresh)
+	}
+	if plans.plans[stored.ID].Actions[0].DesiredValue != newTestAction().DesiredValue || fresh.Plan.Actions[0].DesiredValue != changed.DesiredValue {
+		t.Fatal("original stored plan or new payload altered")
+	}
+}
+
+func TestFinOpsHandler_ExistingLegacyPlanRemainsScopedAndReusable(t *testing.T) {
+	t.Parallel()
+	handler, plans, _ := newTestFinOpsHandler()
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	legacy := newTestPlan(t)
+	legacy.TenantID = "tenant-a"
+	legacy.Status = domain.ActionPlanReadyToApply
+	plans.plans[legacy.ID] = legacy
+
+	retry := postTestPlan(t, mux, "tenant-a", newTestAction(), http.StatusCreated)
+	if retry.Created || retry.Plan.ID != legacy.ID || retry.Plan.Status != legacy.Status {
+		t.Errorf("must reuse exact legacy plan owned by same tenant: %+v", retry)
+	}
+	other := postTestPlan(t, mux, "tenant-b", newTestAction(), http.StatusCreated)
+	if !other.Created || other.Plan.ID == legacy.ID || other.Plan.TenantID != "tenant-b" || other.Plan.Status != domain.ActionPlanPreview {
+		t.Errorf("must not return or reuse legacy plan belonging to another tenant: %+v", other)
+	}
+	if plans.plans[legacy.ID].TenantID != "tenant-a" || plans.plans[legacy.ID].Status != legacy.Status {
+		t.Fatal("legacy plan changed")
+	}
+	assertTestPlanVisibility(t, mux, "tenant-a", legacy.ID, http.StatusOK)
+	assertTestPlanVisibility(t, mux, "tenant-b", legacy.ID, http.StatusNotFound)
+	assertTestPlanVisibility(t, mux, "tenant-b", other.Plan.ID, http.StatusOK)
+
+	changed := newTestAction()
+	changed.DesiredValue = 4
+	fresh := postTestPlan(t, mux, "tenant-a", changed, http.StatusCreated)
+	if !fresh.Created || fresh.Plan.ID == legacy.ID || fresh.Plan.Status != domain.ActionPlanPreview || len(plans.plans) != 3 {
+		t.Fatalf("changed legacy payload requires separate preview: %+v", fresh)
+	}
+	// The unauthenticated legacy creation path cannot disclose an existing
+	// tenant-owned plan just because both share the old ID calculation.
+	postTestPlan(t, mux, "", newTestAction(), http.StatusConflict)
+}
+
+func TestFinOpsHandler_UnauthenticatedLegacyIDAndRetryRemainCompatible(t *testing.T) {
+	t.Parallel()
+	handler, plans, _ := newTestFinOpsHandler()
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	legacy := newTestPlan(t)
+	first := postTestPlan(t, mux, "", newTestAction(), http.StatusCreated)
+	if !first.Created || first.Plan.ID != legacy.ID || first.Plan.TenantID != "" {
+		t.Fatalf("expected original unauthenticated ID and no tenant: %+v", first)
+	}
+	legacy.Status = domain.ActionPlanReadyToApply
+	plans.plans[legacy.ID] = legacy
+	retry := postTestPlan(t, mux, "", newTestAction(), http.StatusCreated)
+	if retry.Created || retry.Plan.ID != legacy.ID || retry.Plan.Status != legacy.Status || len(plans.plans) != 1 {
+		t.Fatalf("expected existing unauthenticated plan state: %+v", retry)
+	}
+	changed := newTestAction()
+	changed.DesiredValue = 4
+	postTestPlan(t, mux, "", changed, http.StatusConflict)
+	if len(plans.plans) != 1 || plans.plans[legacy.ID].Actions[0] != newTestAction() {
+		t.Fatal("conflicting unauthenticated payload changed the original plan")
 	}
 }

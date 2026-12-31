@@ -11,6 +11,12 @@ paths:
   /action-plans:
     post:
       summary: Create an action plan
+      description: >-
+        Authenticated plan identifiers are scoped to the tenant and action definitions.
+        An exact retry for the same tenant returns the persisted plan and its current
+        status, with created=false (including an exact legacy-plan retry).
+        Changed action definitions create a separate preview requiring approval.
+        Existing plan IDs remain valid; they are not rewritten.
       operationId: createActionPlan
       requestBody:
         required: true
@@ -18,10 +24,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ActionPlanRequest' }
       responses:
-        '201': { description: Created }
+        '201': { description: Created or exact existing plan, with created indicating insertion }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
   /action-plans/{planId}:
     get:

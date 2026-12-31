@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,13 +65,50 @@ func (h *FinOpsHandler) actionPlans(w http.ResponseWriter, r *http.Request) {
 	}
 	if principal, ok := security.PrincipalFromContext(r.Context()); ok {
 		plan.TenantID = principal.Tenant
+		scopedID, err := actions.ScopedActionPlanID(plan)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error(), requestIDFromContext(r.Context()))
+			return
+		}
+		// An exact retry of a legacy plan must not create a second plan and
+		// bypass its existing approval/execution history. Never reuse a plan
+		// that belongs to a different tenant or has different actions.
+		legacy, found, err := h.plans.GetActionPlanByID(plan.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, ErrCodeAnalysisFailed, "could not load action plan", requestIDFromContext(r.Context()))
+			return
+		}
+		if found && sameActionPlanDefinition(plan, legacy) {
+			writeJSON(w, map[string]any{"created": false, "plan": legacy}, http.StatusCreated, requestIDFromContext(r.Context()))
+			return
+		}
+		plan.ID = scopedID
 	}
 	created, err := h.plans.CreateActionPlanIfAbsent(plan)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, ErrCodeAnalysisFailed, "could not persist action plan", requestIDFromContext(r.Context()))
 		return
 	}
+	if !created {
+		persisted, found, err := h.plans.GetActionPlanByID(plan.ID)
+		if err != nil || !found {
+			writeError(w, http.StatusInternalServerError, ErrCodeAnalysisFailed, "could not load action plan", requestIDFromContext(r.Context()))
+			return
+		}
+		if !sameActionPlanDefinition(plan, persisted) {
+			writeError(w, http.StatusConflict, ErrCodeInvalidRequest, "action plan id conflicts with an existing plan", requestIDFromContext(r.Context()))
+			return
+		}
+		plan = persisted
+	}
 	writeJSON(w, map[string]any{"created": created, "plan": plan}, http.StatusCreated, requestIDFromContext(r.Context()))
+}
+
+// Compare the immutable definition, not the lifecycle status or generated ID.
+func sameActionPlanDefinition(a, b domain.ActionPlan) bool {
+	return a.TenantID == b.TenantID && a.Provider == b.Provider && a.Cluster == b.Cluster &&
+		a.RequiresApproval == b.RequiresApproval && a.TotalMonthlySavingsUSD == b.TotalMonthlySavingsUSD &&
+		a.TotalAnnualizedSavingsUSD == b.TotalAnnualizedSavingsUSD && slices.Equal(a.Actions, b.Actions)
 }
 
 func (h *FinOpsHandler) actionPlan(w http.ResponseWriter, r *http.Request) {
