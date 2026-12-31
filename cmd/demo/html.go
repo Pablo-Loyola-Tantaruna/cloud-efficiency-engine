@@ -30,7 +30,14 @@ func runDemo(ctx context.Context, out io.Writer, metrics, htmlReport bool) error
 }
 
 func renderDemoHTML(out io.Writer, report analysis.AnalysisReport) error {
-	return demoHTML.Execute(out, report)
+	return renderHTML(out, report, false)
+}
+
+func renderHTML(out io.Writer, report analysis.AnalysisReport, imported bool) error {
+	return demoHTML.Execute(out, struct {
+		analysis.AnalysisReport
+		Imported bool
+	}{report, imported})
 }
 
 var demoHTML = template.Must(template.New("demo").Parse(`<!DOCTYPE html>
@@ -39,7 +46,7 @@ var demoHTML = template.Must(template.New("demo").Parse(`<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-mv+f3DfL0nFGmfJgwYp78N0htkhcvLbA2ivX1BzzmXQ='; base-uri 'none'; form-action 'none'">
-<title>Cloud Efficiency Engine | Synthetic demo</title>
+<title>Cloud Efficiency Engine | {{if .Imported}}Imported report{{else}}Synthetic demo{{end}}</title>
 <style>
 :root {color-scheme:light; font-family:system-ui,sans-serif; color:#20344c; background:#eef3f8}
 body {max-width:68rem; margin:auto; padding:1.5rem; line-height:1.5}
@@ -57,8 +64,8 @@ dt {font-weight:600} dd {margin-left:0; margin-bottom:.6rem; overflow-wrap:anywh
 <body>
 <header>
 <h1>Cloud Efficiency Engine</h1>
-<p>Offline synthetic FinOps analysis &middot; {{.GeneratedAt.UTC.Format "2006-01-02 15:04:05"}} UTC</p>
-<p class="warning"><strong>Synthetic data and illustrative prices only.</strong> These estimates are not actual cloud bills or realized savings. No actions were executed.</p>
+<p>{{if .Imported}}Imported FinOps report (source timestamp){{else}}Offline synthetic FinOps analysis{{end}} &middot; {{.GeneratedAt.UTC.Format "2006-01-02 15:04:05"}} UTC</p>
+{{if .Imported}}<p class="warning"><strong>Imported, unverified input.</strong> Displayed estimates and recommendation flags are supplied by the input report, not independently verified. This renderer does not calculate savings, validate cloud bills, or execute actions. Billing, attribution, and cluster-level recommendations are not displayed.</p>{{else}}<p class="warning"><strong>Synthetic data and illustrative prices only.</strong> These estimates are not actual cloud bills or realized savings. No actions were executed.</p>{{end}}
 <p>Provider: {{if .Context.Provider}}{{.Context.Provider}}{{else}}Not specified{{end}}.</p>
 {{if .Namespace}}<p>Namespace: {{.Namespace}}. This is a partial workload inventory, not evidence for cluster capacity reduction.</p>{{else}}<p>No namespace filter reported.</p>{{end}}
 </header>
@@ -69,8 +76,8 @@ dt {font-weight:600} dd {margin-left:0; margin-bottom:.6rem; overflow-wrap:anywh
 <div>Optimized request cost<br><strong>${{printf "%.2f" .Summary.OptimizedMonthlyCostUSD}}</strong></div>
 <div>Potential savings<br><strong>${{printf "%.2f" .Summary.PotentialSavingsUSD}} ({{printf "%.2f" .Summary.SavingsPercentage}}%)</strong></div>
 </div>
-<p>Workloads: {{.Summary.TotalWorkloads}} total; {{.Summary.OptimizableWorkloads}} with trusted optimization evidence; {{.Summary.AdvisoryOnlyWorkloads}} advisory only; {{.Summary.InsufficientDataWorkloads}} insufficient data.</p>
-<p>Low-confidence exploratory estimates are not included in the optimized scenario. Individual recommendation impacts are shown for inspection and must not be added to the engine's summary.</p>
+<p>Workloads: {{.Summary.TotalWorkloads}} total; {{.Summary.OptimizableWorkloads}} {{if .Imported}}reported optimizable{{else}}with trusted optimization evidence{{end}}; {{.Summary.AdvisoryOnlyWorkloads}} advisory only; {{.Summary.InsufficientDataWorkloads}} insufficient data.</p>
+<p>{{if .Imported}}Recommendation impacts are supplied for inspection and must not be added to the supplied report summary. The renderer does not verify how estimates were calculated.{{else}}Low-confidence exploratory estimates are not included in the optimized scenario. Individual recommendation impacts are shown for inspection and must not be added to the engine's summary.{{end}}</p>
 </section>
 <section>
 <h2>Workload evidence and recommendations</h2>
@@ -90,8 +97,8 @@ dt {font-weight:600} dd {margin-left:0; margin-bottom:.6rem; overflow-wrap:anywh
 <p>{{.Description}}</p>
 <dl>
 <dt>Confidence / severity</dt><dd>{{.Confidence}} / {{.Severity}}</dd>
-<dt>Engine actionable flag</dt><dd>{{if .Actionable}}Yes{{else}}No{{end}} (not authorization to execute)</dd>
-<dt>Individual estimated impact (USD/month)</dt><dd>${{printf "%.2f" .MonthlySavingsUSD}}{{if .SavingsSource}} &middot; {{.SavingsSource}}{{end}}</dd>
+<dt>{{if $.Imported}}Reported{{else}}Engine{{end}} actionable flag</dt><dd>{{if .Actionable}}Yes{{else}}No{{end}} (not authorization to execute)</dd>
+<dt>Individual estimated impact (USD/month)</dt><dd>{{if and $.Imported (eq .MonthlySavingsUSD 0.0)}}No nonzero impact reported{{else}}${{printf "%.2f" .MonthlySavingsUSD}}{{end}}{{if .SavingsSource}} &middot; {{.SavingsSource}}{{end}}</dd>
 </dl>
 {{else}}<p>No recommendations reported.</p>{{end}}
 </article>

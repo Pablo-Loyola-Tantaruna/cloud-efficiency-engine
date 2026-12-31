@@ -33,10 +33,21 @@ const (
 func main() {
 	metrics := flag.Bool("metrics", false, "print the Prometheus exposition instead of the JSON report")
 	htmlReport := flag.Bool("html", false, "print a self-contained HTML report instead of JSON")
+	fromJSON := flag.Bool("from-json", false, "render an existing AnalysisReport JSON from stdin as offline HTML")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := runDemo(ctx, os.Stdout, *metrics, *htmlReport); err != nil {
+	var err error
+	if *fromJSON {
+		if *metrics || flag.NArg() != 0 {
+			err = fmt.Errorf("-from-json reads stdin and cannot be combined with -metrics or positional arguments")
+		} else {
+			err = renderImportedHTML(os.Stdin, os.Stdout)
+		}
+	} else {
+		err = runDemo(ctx, os.Stdout, *metrics, *htmlReport)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
