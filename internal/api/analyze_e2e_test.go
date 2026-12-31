@@ -617,6 +617,23 @@ func buildAPIHistory(
 	return result
 }
 
+// postDemoNamespaceAnalysis exercises the real configured router and validates
+// its successful JSON response before callers assert scenario-specific fields.
+func postDemoNamespaceAnalysis(t *testing.T, engine AnalysisService, scope domain.AnalysisContext) analysis.AnalysisReport {
+	t.Helper()
+	router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", response.Code, response.Body.String())
+	}
+	var report analysis.AnalysisReport
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
 // Regression: the namespace-only manual API must choose the configured provider
 // instead of silently falling back to Kubernetes in the registry.
 func TestAPI_Analyze_ResolvesConfiguredCloudProvider(t *testing.T) {
@@ -635,16 +652,7 @@ func TestAPI_Analyze_ResolvesConfiguredCloudProvider(t *testing.T) {
 		return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: 0.04, MemoryPerGBHour: 0.005}), nil
 	})
 	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), resolver.NewResolver(), cost.NewCalculator(730))
-	router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
-	if response.Code != http.StatusOK {
-		t.Fatalf("HTTP %d: %s", response.Code, response.Body.String())
-	}
-	var report analysis.AnalysisReport
-	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := postDemoNamespaceAnalysis(t, engine, scope)
 	if report.Context != scope {
 		t.Fatalf("report scope = %+v; want %+v", report.Context, scope)
 	}
@@ -670,16 +678,7 @@ func TestAPIAnalyzeReturnsRawAndMonthlyizedBilling(t *testing.T) {
 	})
 	registry.RegisterBillingProvider(scope.Provider, func(domain.AnalysisContext) (billing.Provider, error) { return periodBillingMock{}, nil })
 	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
-	router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
-	if response.Code != http.StatusOK {
-		t.Fatalf("HTTP %d: %s", response.Code, response.Body.String())
-	}
-	var report analysis.AnalysisReport
-	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := postDemoNamespaceAnalysis(t, engine, scope)
 	if report.Billing == nil || report.Billing.TotalUSD != 24 || !report.Billing.Estimated || report.Billing.End.Sub(report.Billing.Start) != 24*time.Hour {
 		t.Fatalf("provider-reported total/period/estimated status changed: %+v", report.Billing)
 	}
