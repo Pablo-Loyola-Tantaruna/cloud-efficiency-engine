@@ -3,6 +3,8 @@ package analysis
 import (
 	"cloud-efficiency-engine/internal/analysis/capacity"
 	"context"
+	"fmt"
+	"math"
 	"time"
 
 	"cloud-efficiency-engine/internal/analysis/optimizer"
@@ -270,9 +272,9 @@ func (e *Engine) Analyze(
 		report,
 	)
 
-	e.calculateBillingSummary(
-		report,
-	)
+	if err := e.calculateBillingSummary(report); err != nil {
+		return nil, err
+	}
 
 	if capacityProvider != nil &&
 		actualCost != nil &&
@@ -635,20 +637,35 @@ func (e *Engine) getBillingCost(
 	)
 }
 
-func (e *Engine) calculateBillingSummary(
-	report *AnalysisReport,
-) {
-
-	if report == nil ||
-		report.Billing == nil {
-
-		return
+// calculateBillingSummary preserves the provider-reported total for its actual
+// billing period, and compares the modeled monthly cost against a normalized
+// 730-hour billing run rate rather than against an arbitrary period total.
+func (e *Engine) calculateBillingSummary(report *AnalysisReport) error {
+	if report == nil || report.Billing == nil {
+		return nil
 	}
 
-	report.Summary.ActualCloudCostUSD =
-		report.Billing.TotalUSD
+	if report.Billing.Currency != "USD" {
+		return fmt.Errorf("billing variance requires USD, received %q", report.Billing.Currency)
+	}
 
-	report.Summary.CostVarianceUSD =
-		report.Billing.TotalUSD -
-			report.Summary.CurrentMonthlyCostUSD
+	monthlyCost, err := cost.MonthlyizeCost(
+		report.Billing.TotalUSD,
+		report.Billing.Start,
+		report.Billing.End,
+	)
+	if err != nil {
+		return fmt.Errorf("monthlyize billing cost: %w", err)
+	}
+
+	roundedMonthly := math.Round(monthlyCost*100) / 100
+	variance := math.Round((roundedMonthly-report.Summary.CurrentMonthlyCostUSD)*100) / 100
+	if math.IsInf(roundedMonthly, 0) || math.IsNaN(variance) || math.IsInf(variance, 0) {
+		return fmt.Errorf("billing variance is not representable")
+	}
+
+	report.Summary.ActualCloudCostUSD = report.Billing.TotalUSD
+	report.Summary.MonthlyizedCloudCostUSD = &roundedMonthly
+	report.Summary.CostVarianceUSD = variance
+	return nil
 }

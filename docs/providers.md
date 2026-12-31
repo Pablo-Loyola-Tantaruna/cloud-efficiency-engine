@@ -46,7 +46,25 @@ The adapter translates cloud-specific APIs into the internal contracts. The anal
 
 Billing returns the actual cost for the requested period. Cost attribution combines that cost with provider capacity and workload metrics. Attribution uses normalized CPU and memory allocations and can report allocated and unallocated cost.
 
-Monthly cost used for attribution is derived from the requested billing period; the raw billing total remains the actual period cost in the analysis report.
+The provider-reported period total remains unchanged in `billing.totalUsd` and
+`summary.actualCloudCostUsd`. For comparison to the 730-hour workload cost
+model, `summary.monthlyizedCloudCostUsd` (when billing is available) extrapolates
+the total using `totalUsd × 730 / (billing.end - billing.start in hours)`.
+`summary.costVarianceUsd` is the monthlyized total minus the estimated monthly
+workload cost, rounded to cents. Attribution uses the same 730-hour conversion
+before presentation rounding. The extrapolation is not itself an invoice or a
+realized saving, and a variance can reflect billing scope, timing, estimates,
+or resource coverage as well as differences in modeled prices. Inspect
+`billing.start`, `billing.end`, and `billing.estimated` for audit evidence.
+Invalid billing periods, unsupported currency, or non-finite/negative cost
+evidence fail analysis rather than producing a misleading variance.
+
+AWS Cost Explorer is queried by UTC date, with inclusive start and exclusive
+end ([AWS DateInterval](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_DateInterval.html)).
+Its report records the actual selected dates at UTC midnight, including the
+existing single-day expansion when both input timestamps fall on the same day.
+Other providers retain their reported timestamps; no extra day is added during
+monthlyization. Billing query dates and raw provider totals are unchanged.
 
 ## Manual analysis scope
 

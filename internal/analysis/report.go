@@ -44,8 +44,14 @@ type AnalysisSummary struct {
 
 	SavingsPercentage float64 `json:"savingsPercentage"`
 
+	// ActualCloudCostUSD is the provider-reported total for Billing.Start to Billing.End.
 	ActualCloudCostUSD float64 `json:"actualCloudCostUsd"`
 
+	// MonthlyizedCloudCostUSD extrapolates the billing period to 730 hours.
+	// It is omitted when billing is unavailable, and is not a new invoice amount.
+	MonthlyizedCloudCostUSD *float64 `json:"monthlyizedCloudCostUsd,omitempty"`
+
+	// CostVarianceUSD compares monthlyized billing with the monthly workload model.
 	CostVarianceUSD float64 `json:"costVarianceUsd"`
 }
 

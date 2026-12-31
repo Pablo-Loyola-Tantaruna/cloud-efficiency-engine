@@ -104,7 +104,7 @@ func TestEngineHistoricalEvidenceGuardsSnapshotRecommendations(t *testing.T) {
 			if len(want) > 0 {
 				t.Errorf("missing expected recommendations %v", want)
 			}
-			if report.Summary.CurrentMonthlyCostUSD != 36.50 || report.Summary.ActualCloudCostUSD != 0 || report.Billing != nil {
+			if report.Summary.CurrentMonthlyCostUSD != 36.50 || report.Summary.ActualCloudCostUSD != 0 || report.Summary.MonthlyizedCloudCostUSD != nil || report.Billing != nil {
 				t.Errorf("cost semantics changed: %+v", report.Summary)
 			}
 			trustedCPU := tc.wantCPU == "CPU_HISTORICAL_OPTIMIZATION" && !tc.lowCPUHistory

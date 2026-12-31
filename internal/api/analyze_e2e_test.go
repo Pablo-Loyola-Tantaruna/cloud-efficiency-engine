@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"cloud-efficiency-engine/internal/analysis/optimizer"
 	"cloud-efficiency-engine/internal/analysis/resolver"
 	"cloud-efficiency-engine/internal/analysis/rules"
+	"cloud-efficiency-engine/internal/billing"
 	"cloud-efficiency-engine/internal/cost"
 	"cloud-efficiency-engine/internal/domain"
 	"cloud-efficiency-engine/internal/metrics"
@@ -615,6 +617,23 @@ func buildAPIHistory(
 	return result
 }
 
+// postDemoNamespaceAnalysis exercises the real configured router and validates
+// its successful JSON response before callers assert scenario-specific fields.
+func postDemoNamespaceAnalysis(t *testing.T, engine AnalysisService, scope domain.AnalysisContext) analysis.AnalysisReport {
+	t.Helper()
+	router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", response.Code, response.Body.String())
+	}
+	var report analysis.AnalysisReport
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
 // Regression: the namespace-only manual API must choose the configured provider
 // instead of silently falling back to Kubernetes in the registry.
 func TestAPI_Analyze_ResolvesConfiguredCloudProvider(t *testing.T) {
@@ -633,17 +652,37 @@ func TestAPI_Analyze_ResolvesConfiguredCloudProvider(t *testing.T) {
 		return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: 0.04, MemoryPerGBHour: 0.005}), nil
 	})
 	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), resolver.NewResolver(), cost.NewCalculator(730))
-	router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
-	if response.Code != http.StatusOK {
-		t.Fatalf("HTTP %d: %s", response.Code, response.Body.String())
-	}
-	var report analysis.AnalysisReport
-	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := postDemoNamespaceAnalysis(t, engine, scope)
 	if report.Context != scope {
 		t.Fatalf("report scope = %+v; want %+v", report.Context, scope)
+	}
+}
+
+// The production route must expose the raw billing period independently of
+// the comparable monthly run rate, without requiring any live cloud service.
+type periodBillingMock struct{}
+
+func (periodBillingMock) GetCost(_ context.Context, _ billing.CostQuery) (billing.CostReport, error) {
+	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	return billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 24, Estimated: true}, nil
+}
+
+func TestAPIAnalyzeReturnsRawAndMonthlyizedBilling(t *testing.T) {
+	scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "test"}
+	registry := providerregistry.NewRegistry()
+	registry.RegisterMetricsProvider(scope.Provider, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
+		return providers.NewMockProvider([]domain.WorkloadMetrics{{Namespace: "demo", Name: "demo", Type: domain.WorkloadDeployment, Replicas: 1, CPURequestMillicores: 1000}}), nil, nil
+	})
+	registry.RegisterPricingProvider(scope.Provider, func(domain.AnalysisContext) (pricing.Provider, error) {
+		return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: 1}), nil
+	})
+	registry.RegisterBillingProvider(scope.Provider, func(domain.AnalysisContext) (billing.Provider, error) { return periodBillingMock{}, nil })
+	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
+	report := postDemoNamespaceAnalysis(t, engine, scope)
+	if report.Billing == nil || report.Billing.TotalUSD != 24 || !report.Billing.Estimated || report.Billing.End.Sub(report.Billing.Start) != 24*time.Hour {
+		t.Fatalf("provider-reported total/period/estimated status changed: %+v", report.Billing)
+	}
+	if report.Summary.ActualCloudCostUSD != 24 || report.Summary.CurrentMonthlyCostUSD != 730 || report.Summary.MonthlyizedCloudCostUSD == nil || *report.Summary.MonthlyizedCloudCostUSD != 730 || report.Summary.CostVarianceUSD != 0 {
+		t.Fatalf("unexpected summary: %+v", report.Summary)
 	}
 }
