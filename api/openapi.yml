@@ -256,6 +256,11 @@ components:
 
           example: "2026-08-12T20:00:00Z"
 
+        namespace:
+          type: string
+          description: Namespace of the analyzed workload metrics. Namespace-scoped reports exclude cluster-wide and node-group rightsizing recommendations.
+          example: cloud-efficiency-engine
+
         summary:
           $ref: "#/components/schemas/AnalysisSummary"
 
