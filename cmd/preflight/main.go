@@ -113,8 +113,8 @@ func inspect(lookup func(string) string) report {
 
 	authMode := strings.ToLower(strings.TrimSpace(lookup("FINOPS_AUTH_MODE")))
 	switch {
-	case authMode == "disabled" && environment != "development" && environment != "test":
-		add("FINOPS_AUTH_MODE", "error", "disabled authentication is only suitable for development or test")
+	case authMode == "disabled" && lookup("ANALYSIS_ENVIRONMENT") != "development" && lookup("ANALYSIS_ENVIRONMENT") != "test":
+		add("FINOPS_AUTH_MODE", "error", "disabled authentication requires explicit ANALYSIS_ENVIRONMENT=development or test")
 	case authMode == "disabled":
 		add("FINOPS_AUTH_MODE", "warning", "authentication disabled; never use for shared deployments")
 	default:

@@ -30,8 +30,10 @@ unconfirmed scope may select broader resources. This is a conservative
 configuration check, not a change to runtime provider behavior.
 The namespace must be a Kubernetes DNS label. Prometheus must be configured
 as an HTTP(S) base URL without embedded credentials, a query or a fragment;
-the analysis interval must be positive. Disabled authentication is allowed
-only for development or test and is always reported as a warning or error.
+the analysis interval must be positive. Disabled authentication requires an explicit `ANALYSIS_ENVIRONMENT` of
+`development` or `test`, matching runtime startup. The general default
+environment does not authorize disabling authentication. Disabled mode is
+always reported as a warning or error.
 
 This report does not establish production readiness. It does not check
 credential validity, identity, permissions, tenant isolation, database or
