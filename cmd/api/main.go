@@ -44,6 +44,15 @@ const (
 func main() {
 	logger := api.NewLogger()
 
+	authMiddleware, authErr := security.MiddlewareFromEnv()
+	if authErr != nil && !errors.Is(authErr, security.ErrAuthenticationDisabled) {
+		logger.Error("security_initialization_failed", "error", authErr)
+		return
+	}
+	if errors.Is(authErr, security.ErrAuthenticationDisabled) {
+		logger.Warn("finops_authentication_disabled", "warning", "explicit FINOPS_AUTH_MODE=disabled")
+	}
+
 	tracingShutdown, tracingErr := observability.InitTracing(context.Background(), "cloud-efficiency-engine")
 	if tracingErr != nil {
 		logger.Warn("tracing_initialization_failed", "error", tracingErr)
@@ -77,15 +86,6 @@ func main() {
 	redisClient := initializeRedis(logger)
 	if redisClient != nil {
 		defer redisClient.Close()
-	}
-
-	authMiddleware, authErr := security.MiddlewareFromEnv()
-	if authErr != nil && !errors.Is(authErr, security.ErrAuthenticationDisabled) {
-		logger.Error("security_initialization_failed", "error", authErr)
-		return
-	}
-	if errors.Is(authErr, security.ErrAuthenticationDisabled) {
-		logger.Warn("finops_authentication_disabled", "warning", "explicit FINOPS_AUTH_MODE=disabled")
 	}
 
 	prometheusProvider := metricproviders.NewPrometheusProvider(getPrometheusURL(), nil)
