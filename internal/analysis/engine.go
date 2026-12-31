@@ -238,6 +238,8 @@ func (e *Engine) Analyze(
 
 			Context: analysisContext,
 
+			Namespace: options.Namespace,
+
 			Billing: actualCost,
 
 			Workloads: make(

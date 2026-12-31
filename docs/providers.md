@@ -76,3 +76,13 @@ A namespace-only request is sufficient. Optional `provider`, `environment`,
 `accountId`, `region` and `clusterName` request fields may confirm those values;
 non-empty mismatches return HTTP 400 without invoking the analysis engine.
 Deploy separately for different cloud scopes until per-tenant routing is implemented.
+
+A namespace-scoped report records the requested namespace in its top-level
+`namespace` field. Workload recommendations and the provider's billing and
+capacity attribution remain available, but **cluster and node-group rightsizing
+recommendations are not generated from namespace-only evidence**. Omitted
+namespaces may consume the remaining capacity. Unallocated cost in attribution
+is the share not assigned to the observed workload requests; it is not proof
+of idle capacity or an achievable saving. An unscoped analysis can still
+produce the existing capacity recommendations when its provider supplies the
+complete workload inventory; this endpoint does not accept an unscoped request.

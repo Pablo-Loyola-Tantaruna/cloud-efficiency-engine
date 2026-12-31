@@ -14,6 +14,10 @@ type AnalysisReport struct {
 
 	Context domain.AnalysisContext `json:"context"`
 
+	// Namespace identifies a report based on only one namespace of workload
+	// metrics. An empty value represents an unscoped report.
+	Namespace string `json:"namespace,omitempty"`
+
 	Summary AnalysisSummary `json:"summary"`
 
 	NamespaceBreakdown []NamespaceCostBreakdown `json:"namespaceBreakdown"`
@@ -89,10 +93,17 @@ func (report AnalysisReport) MarshalJSON() ([]byte, error) {
 	type alias AnalysisReport
 
 	copy := alias(report)
+	capacityAttribution := report.Attribution
+	if report.Namespace != "" {
+		// Capacity and billing may describe the entire cluster, but the
+		// workload inventory does not. Preserve attribution for inspection
+		// without treating omitted namespace demand as removable capacity.
+		capacityAttribution = nil
+	}
 	copy.TopRecommendations = buildTopRecommendations(
 		report.Workloads,
 		report.Context.ClusterName,
-		report.Attribution,
+		capacityAttribution,
 	)
 
 	return json.Marshal(copy)
