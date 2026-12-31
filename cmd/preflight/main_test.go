@@ -31,7 +31,11 @@ func TestProviderScope(t *testing.T) {
 		{"URL query", map[string]string{"PROMETHEUS_URL": "http://localhost:9090?x=y"}, false},
 		{"URL fragment", map[string]string{"PROMETHEUS_URL": "http://localhost:9090#"}, false},
 		{"HTTPS base path", map[string]string{"PROMETHEUS_URL": "https://example.invalid/prometheus"}, true},
-		{"local disabled auth", map[string]string{"FINOPS_AUTH_MODE": "disabled"}, true},
+		{"local disabled auth", map[string]string{"FINOPS_AUTH_MODE": "disabled", "ANALYSIS_ENVIRONMENT": "development"}, true},
+		{"test disabled auth", map[string]string{"FINOPS_AUTH_MODE": " DISABLED ", "ANALYSIS_ENVIRONMENT": "test"}, true},
+		{"unset environment with disabled auth", map[string]string{"FINOPS_AUTH_MODE": "disabled"}, false},
+		{"staging disabled auth", map[string]string{"FINOPS_AUTH_MODE": "disabled", "ANALYSIS_ENVIRONMENT": "staging"}, false},
+		{"ambiguous environment with disabled auth", map[string]string{"FINOPS_AUTH_MODE": "disabled", "ANALYSIS_ENVIRONMENT": " Development "}, false},
 		{"shared disabled auth", map[string]string{"FINOPS_AUTH_MODE": "disabled", "ANALYSIS_ENVIRONMENT": "production"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

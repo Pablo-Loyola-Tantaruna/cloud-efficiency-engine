@@ -16,10 +16,15 @@ The API rejects expired tokens, missing subjects, unsupported roles and unexpect
 Local development can explicitly disable authentication with:
 
 ```text
-FINOPS_AUTH_MODE=disabled
+ANALYSIS_ENVIRONMENT=development FINOPS_AUTH_MODE=disabled
 ```
 
-Do not use the disabled mode for shared or production environments.
+Disabled mode requires explicitly setting `ANALYSIS_ENVIRONMENT` to
+`development` or `test`. Startup rejects the bypass for unset or other
+environment values, even when a JWT secret is configured. Do not use the
+disabled mode for shared or production environments; enabling an allowed
+local mode does not itself guarantee network isolation. Default JWT
+authentication remains unchanged.
 
 ### Authorization
 
