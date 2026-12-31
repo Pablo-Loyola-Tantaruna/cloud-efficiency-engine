@@ -50,9 +50,14 @@ The provider-reported period total remains unchanged in `billing.totalUsd` and
 `summary.actualCloudCostUsd`. For comparison to the 730-hour workload cost
 model, `summary.monthlyizedCloudCostUsd` (when billing is available) extrapolates
 the total using `totalUsd × 730 / (billing.end - billing.start in hours)`.
-`summary.costVarianceUsd` is the monthlyized total minus the estimated monthly
-workload cost, rounded to cents. Attribution uses the same 730-hour conversion
-before presentation rounding. The extrapolation is not itself an invoice or a
+For unscoped workload inventories, `summary.costVarianceUsd` is the monthlyized
+total minus the estimated monthly workload cost, rounded to cents. Billing
+providers do not receive a namespace filter; for a namespace-scoped analysis
+with billing, the variance is **null**, even when the numeric totals happen to
+coincide. The raw bill and monthlyized value remain available, but are not
+namespace-specific costs. When billing is unavailable, the monthlyized field
+is absent and the legacy zero variance is a placeholder, not measured
+agreement. Attribution uses the same 730-hour conversion before presentation rounding. The extrapolation is not itself an invoice or a
 realized saving, and a variance can reflect billing scope, timing, estimates,
 or resource coverage as well as differences in modeled prices. Inspect
 `billing.start`, `billing.end`, and `billing.estimated` for audit evidence.

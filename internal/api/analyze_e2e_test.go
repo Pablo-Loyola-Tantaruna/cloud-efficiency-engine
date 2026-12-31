@@ -667,22 +667,56 @@ func (periodBillingMock) GetCost(_ context.Context, _ billing.CostQuery) (billin
 	return billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 24, Estimated: true}, nil
 }
 
-func TestAPIAnalyzeReturnsRawAndMonthlyizedBilling(t *testing.T) {
-	scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "test"}
-	registry := providerregistry.NewRegistry()
-	registry.RegisterMetricsProvider(scope.Provider, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
-		return providers.NewMockProvider([]domain.WorkloadMetrics{{Namespace: "demo", Name: "demo", Type: domain.WorkloadDeployment, Replicas: 1, CPURequestMillicores: 1000}}), nil, nil
-	})
-	registry.RegisterPricingProvider(scope.Provider, func(domain.AnalysisContext) (pricing.Provider, error) {
-		return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: 1}), nil
-	})
-	registry.RegisterBillingProvider(scope.Provider, func(domain.AnalysisContext) (billing.Provider, error) { return periodBillingMock{}, nil })
-	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
-	report := postDemoNamespaceAnalysis(t, engine, scope)
-	if report.Billing == nil || report.Billing.TotalUSD != 24 || !report.Billing.Estimated || report.Billing.End.Sub(report.Billing.Start) != 24*time.Hour {
-		t.Fatalf("provider-reported total/period/estimated status changed: %+v", report.Billing)
-	}
-	if report.Summary.ActualCloudCostUSD != 24 || report.Summary.CurrentMonthlyCostUSD != 730 || report.Summary.MonthlyizedCloudCostUSD == nil || *report.Summary.MonthlyizedCloudCostUSD != 730 || report.Summary.CostVarianceUSD != 0 {
-		t.Fatalf("unexpected summary: %+v", report.Summary)
+// The billing contract has no namespace filter. A matching monthly number is
+// not evidence of a scope match; a differing number is not a namespace variance.
+func TestAPIAnalyzeDoesNotCompareNamespaceModelWithCloudBill(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		cpuPrice  float64
+		wantModel float64
+	}{
+		{"different totals", 0.25, 182.50},
+		{"equal totals", 1, 730},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "test"}
+			registry := providerregistry.NewRegistry()
+			registry.RegisterMetricsProvider(scope.Provider, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
+				return providers.NewMockProvider([]domain.WorkloadMetrics{
+					{Namespace: "demo", Name: "api", Replicas: 1, CPURequestMillicores: 1000},
+					{Namespace: "other", Name: "worker", Replicas: 1, CPURequestMillicores: 3000},
+				}), nil, nil
+			})
+			registry.RegisterPricingProvider(scope.Provider, func(domain.AnalysisContext) (pricing.Provider, error) {
+				return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: tc.cpuPrice}), nil
+			})
+			registry.RegisterBillingProvider(scope.Provider, func(domain.AnalysisContext) (billing.Provider, error) {
+				return periodBillingMock{}, nil
+			})
+			engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
+			router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
+			if response.Code != http.StatusOK {
+				t.Fatalf("HTTP %d: %s", response.Code, response.Body.String())
+			}
+			var report struct {
+				Namespace string
+				Workloads []analysis.WorkloadAnalysis
+				Billing   *billing.CostReport
+				Summary   map[string]any
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			if report.Namespace != "demo" || len(report.Workloads) != 1 || report.Billing == nil || report.Billing.TotalUSD != 24 || !report.Billing.Estimated || report.Billing.End.Sub(report.Billing.Start) != 24*time.Hour ||
+				report.Summary["actualCloudCostUsd"] != float64(24) || report.Summary["monthlyizedCloudCostUsd"] != float64(730) ||
+				report.Summary["currentMonthlyCostUsd"] != tc.wantModel {
+				t.Fatalf("scope or monetary evidence changed: %+v", report)
+			}
+			if value, exists := report.Summary["costVarianceUsd"]; !exists || value != nil {
+				t.Errorf("namespace variance unavailable: expected JSON null; got %v (present=%t)", value, exists)
+			}
+		})
 	}
 }

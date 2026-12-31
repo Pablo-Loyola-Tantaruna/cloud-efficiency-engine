@@ -640,10 +640,17 @@ func (e *Engine) getBillingCost(
 }
 
 // calculateBillingSummary preserves the provider-reported total for its actual
-// billing period, and compares the modeled monthly cost against a normalized
-// 730-hour billing run rate rather than against an arbitrary period total.
+// billing period, and compares the unscoped monthly workload model against
+// a normalized 730-hour billing run rate when the scopes can be compared.
 func (e *Engine) calculateBillingSummary(report *AnalysisReport) error {
-	if report == nil || report.Billing == nil {
+	if report == nil {
+		return nil
+	}
+	if report.Billing == nil {
+		// Retain the legacy no-billing JSON placeholder. Availability is
+		// indicated by the absence of MonthlyizedCloudCostUSD.
+		zero := 0.0
+		report.Summary.CostVarianceUSD = &zero
 		return nil
 	}
 
@@ -661,13 +668,23 @@ func (e *Engine) calculateBillingSummary(report *AnalysisReport) error {
 	}
 
 	roundedMonthly := math.Round(monthlyCost*100) / 100
-	variance := math.Round((roundedMonthly-report.Summary.CurrentMonthlyCostUSD)*100) / 100
-	if math.IsInf(roundedMonthly, 0) || math.IsNaN(variance) || math.IsInf(variance, 0) {
+	if math.IsInf(roundedMonthly, 0) || math.IsNaN(report.Summary.CurrentMonthlyCostUSD) || math.IsInf(report.Summary.CurrentMonthlyCostUSD, 0) {
 		return fmt.Errorf("billing variance is not representable")
 	}
 
 	report.Summary.ActualCloudCostUSD = report.Billing.TotalUSD
 	report.Summary.MonthlyizedCloudCostUSD = &roundedMonthly
-	report.Summary.CostVarianceUSD = variance
+	report.Summary.CostVarianceUSD = nil
+	if report.Namespace != "" {
+		// CostQuery has no namespace filter. A provider-wide bill is not
+		// comparable to the selected namespace's workload cost.
+		return nil
+	}
+
+	variance := math.Round((roundedMonthly-report.Summary.CurrentMonthlyCostUSD)*100) / 100
+	if math.IsNaN(variance) || math.IsInf(variance, 0) {
+		return fmt.Errorf("billing variance is not representable")
+	}
+	report.Summary.CostVarianceUSD = &variance
 	return nil
 }
