@@ -150,3 +150,75 @@ func TestFinOpsHandler_ShouldRejectExecuteWhenRuntimeNotConfigured(t *testing.T)
 		t.Fatalf("expected 503, got %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestFinOpsHandler_ActionPlanRequiresUniqueActionIDs(t *testing.T) {
+	t.Parallel()
+	first := newTestAction()
+	conflicting := first
+	conflicting.DesiredValue = 4
+	conflicting.MonthlySavingsUSD = 200
+	conflicting.AnnualizedSavingsUSD = 2400
+	distinct := conflicting
+	distinct.ID = "action-2"
+	distinct.NodeGroup = "other-workers"
+
+	for _, tc := range []struct {
+		name          string
+		second        domain.Action
+		wantStatus    int
+		wantPersisted int
+	}{
+		{"identical duplicate", first, http.StatusBadRequest, 0},
+		{"conflicting duplicate", conflicting, http.StatusBadRequest, 0},
+		{"distinct actions", distinct, http.StatusCreated, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler, plans, _ := newTestFinOpsHandler()
+			mux := http.NewServeMux()
+			handler.Register(mux)
+			payload := map[string]any{"provider": "aws", "cluster": "cluster-1", "actions": []domain.Action{first, tc.second}}
+			body, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recorder := httptest.NewRecorder()
+			mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/action-plans", bytes.NewReader(body)))
+			if recorder.Code != tc.wantStatus || len(plans.plans) != tc.wantPersisted {
+				t.Fatalf("status %d, persisted %d; want %d, %d: %s", recorder.Code, len(plans.plans), tc.wantStatus, tc.wantPersisted, recorder.Body.String())
+			}
+			if tc.wantStatus == http.StatusBadRequest {
+				var response ErrorResponse
+				if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+					t.Fatal(err)
+				}
+				if response.Code != ErrCodeInvalidRequest || response.Message != `duplicate action id "action-1"` {
+					t.Fatalf("unexpected error: %+v", response)
+				}
+			} else {
+				for _, plan := range plans.plans {
+					if plan.TotalMonthlySavingsUSD != 300 || plan.TotalAnnualizedSavingsUSD != 3600 || len(plan.Actions) != 2 {
+						t.Fatalf("incorrect distinct-action plan: %+v", plan)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFinOpsHandler_DryRunRejectsStoredDuplicateActionIDs(t *testing.T) {
+	t.Parallel()
+	handler, plans, _ := newTestFinOpsHandler()
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	plan := newTestPlan(t)
+	plan.Status = domain.ActionPlanReadyToApply
+	plan.Actions = append(plan.Actions, plan.Actions[0])
+	plan.TotalMonthlySavingsUSD *= 2
+	plan.TotalAnnualizedSavingsUSD *= 2
+	plans.plans[plan.ID] = plan
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/action-plans/"+plan.ID+"/dry-run", nil))
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("expected stored duplicate action IDs to prevent dry-run, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+}

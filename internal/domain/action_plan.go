@@ -44,10 +44,17 @@ func (p ActionPlan) Validate() error {
 	if len(p.Actions) == 0 {
 		return fmt.Errorf("action plan must contain at least one action")
 	}
+	// IDs select actions and define execution idempotency within a plan.
+	// Repeating an ID would make that selection ambiguous and inflate savings.
+	seenIDs := make(map[string]struct{}, len(p.Actions))
 	for _, action := range p.Actions {
 		if err := action.Validate(); err != nil {
 			return fmt.Errorf("invalid action %q: %w", action.ID, err)
 		}
+		if _, exists := seenIDs[action.ID]; exists {
+			return fmt.Errorf("duplicate action id %q", action.ID)
+		}
+		seenIDs[action.ID] = struct{}{}
 	}
 	if p.TotalMonthlySavingsUSD <= 0 || p.TotalAnnualizedSavingsUSD <= 0 {
 		return fmt.Errorf("action plan savings must be greater than zero")
