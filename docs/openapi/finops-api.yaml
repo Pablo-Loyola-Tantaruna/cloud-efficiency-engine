@@ -185,6 +185,8 @@ components:
         cluster: { type: string }
         nodeGroup: { type: string }
         workload: { type: string }
+        workloadType: { type: string }
+        container: { type: string }
         currentValue: { type: integer, format: int64 }
         desiredValue: { type: integer, format: int64 }
         monthlySavingsUsd: { type: number, format: double }
@@ -200,7 +202,13 @@ components:
         actions:
           type: array
           minItems: 1
-          description: Each action id must be unique within the plan. Repeated ids are rejected, even for identical actions.
+          description: >-
+            Each action id must be unique within the plan. Multiple actions must
+            not resize the same node group or modify the same CPU or memory
+            request for the same workload and container, even with different ids.
+            An omitted container overlaps any explicit container on the same
+            workload and resource dimension. CPU and memory changes, and
+            changes to different explicitly identified containers, remain distinct.
           items: { $ref: '#/components/schemas/Action' }
     ApprovalRequest:
       type: object
