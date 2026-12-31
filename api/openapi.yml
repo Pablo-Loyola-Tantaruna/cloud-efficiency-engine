@@ -332,6 +332,22 @@ components:
           minimum: 0
           maximum: 100
 
+        actualCloudCostUsd:
+          type: number
+          format: double
+          description: Provider-reported period total, not a namespace-specific bill.
+
+        monthlyizedCloudCostUsd:
+          type: number
+          format: double
+          description: Provider period total extrapolated to 730 hours, absent when billing is unavailable.
+
+        costVarianceUsd:
+          type: number
+          format: double
+          nullable: true
+          description: Monthlyized provider billing minus unscoped workload cost. Null for namespace-scoped reports with billing; legacy zero placeholder when billing is unavailable.
+
     NamespaceCostBreakdown:
       type: object
       properties:

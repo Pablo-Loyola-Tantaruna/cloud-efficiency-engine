@@ -83,11 +83,10 @@ func TestEngineCalculateBillingSummary(
 		)
 	}
 
-	if report.Summary.CostVarianceUSD !=
-		267.36 {
+	if report.Summary.CostVarianceUSD == nil || *report.Summary.CostVarianceUSD != 267.36 {
 
 		t.Fatalf(
-			"expected monthly variance 267.36, got %f",
+			"expected monthly variance 267.36, got %v",
 			report.Summary.CostVarianceUSD,
 		)
 	}

@@ -28,7 +28,7 @@ func (periodPricingProvider) GetPricing(context.Context) (pricing.ResourcePricin
 	return pricing.ResourcePricing{CPUPerCoreHour: 1}, nil
 }
 
-func analyzeBillingPeriod(t *testing.T, billingReport billing.CostReport) (*AnalysisReport, error) {
+func analyzeBillingPeriod(t *testing.T, namespace string, billingReport billing.CostReport) (*AnalysisReport, error) {
 	t.Helper()
 	registry := providerregistry.NewRegistry()
 	registry.RegisterMetricsProvider(domain.CloudProviderAWS, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
@@ -42,7 +42,7 @@ func analyzeBillingPeriod(t *testing.T, billingReport billing.CostReport) (*Anal
 	})
 	engine := NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
 	return engine.Analyze(context.Background(), AnalysisOptions{
-		Namespace: "demo",
+		Namespace: namespace,
 		Start:     time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC),
 		End:       time.Date(2026, 8, 2, 0, 0, 0, 0, time.UTC),
 		Step:      5 * time.Minute,
@@ -70,14 +70,14 @@ func TestBillingPeriodVarianceReconcilesMonthlyBasis(t *testing.T) {
 		{"fractional-run-rate", 168, 100, 434.52, -295.48},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			report, err := analyzeBillingPeriod(t, billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(tc.hours * time.Hour), Currency: "USD", TotalUSD: tc.total})
+			report, err := analyzeBillingPeriod(t, "", billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(tc.hours * time.Hour), Currency: "USD", TotalUSD: tc.total})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if report.Summary.CurrentMonthlyCostUSD != 730 || report.Summary.ActualCloudCostUSD != tc.total || report.Billing.TotalUSD != tc.total {
 				t.Fatalf("monthly model or raw bill changed: %+v / %+v", report.Summary, report.Billing)
 			}
-			if report.Summary.CostVarianceUSD != tc.wantVariance {
+			if report.Summary.CostVarianceUSD == nil || *report.Summary.CostVarianceUSD != tc.wantVariance {
 				t.Errorf("variance = %v; want %v", report.Summary.CostVarianceUSD, tc.wantVariance)
 			}
 			raw, err := json.Marshal(report)
@@ -90,6 +90,9 @@ func TestBillingPeriodVarianceReconcilesMonthlyBasis(t *testing.T) {
 			}
 			if monthly, ok := decoded.Summary["monthlyizedCloudCostUsd"]; !ok || monthly != tc.wantMonthly {
 				t.Errorf("API monthlyizedCloudCostUsd = %v; want %v", monthly, tc.wantMonthly)
+			}
+			if variance, ok := decoded.Summary["costVarianceUsd"]; !ok || variance != tc.wantVariance {
+				t.Errorf("API costVarianceUsd = %v; want %v", variance, tc.wantVariance)
 			}
 		})
 	}
@@ -113,10 +116,41 @@ func TestBillingPeriodVarianceRejectsInvalidProviderPeriod(t *testing.T) {
 		{"non-USD", start, start.Add(time.Hour), 0, "EUR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			report, err := analyzeBillingPeriod(t, billing.CostReport{Provider: domain.CloudProviderAWS, Start: tc.start, End: tc.end, Currency: tc.currency, TotalUSD: tc.total})
-			if err == nil || report != nil {
-				t.Fatalf("expected invalid billing evidence rejected; report=%+v err=%v", report, err)
+			for _, namespace := range []string{"", "demo"} {
+				report, err := analyzeBillingPeriod(t, namespace, billing.CostReport{Provider: domain.CloudProviderAWS, Start: tc.start, End: tc.end, Currency: tc.currency, TotalUSD: tc.total})
+				if err == nil || report != nil {
+					t.Errorf("expected invalid billing evidence rejected in namespace %q; report=%+v err=%v", namespace, report, err)
+				}
 			}
 		})
+	}
+}
+
+func TestNamespaceBillingVarianceRemainsUnavailableAfterRoundTrip(t *testing.T) {
+	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	report, err := analyzeBillingPeriod(t, "demo", billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 48})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Summary.CostVarianceUSD != nil || report.Summary.MonthlyizedCloudCostUSD == nil || *report.Summary.MonthlyizedCloudCostUSD != 1460 {
+		t.Fatalf("unexpected scoped summary: %+v", report.Summary)
+	}
+	// A stale scoped report from an older version must also be safe to render.
+	stale := 730.0
+	report.Summary.CostVarianceUSD = &stale
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded AnalysisReport
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Namespace != "demo" || decoded.Summary.CostVarianceUSD != nil || decoded.Summary.MonthlyizedCloudCostUSD == nil ||
+		*decoded.Summary.MonthlyizedCloudCostUSD != 1460 || decoded.Billing == nil || decoded.Billing.TotalUSD != 48 {
+		t.Fatalf("unexpected round-tripped report: %+v", decoded)
+	}
+	if *report.Summary.CostVarianceUSD != stale {
+		t.Fatal("marshaling mutated the original report")
 	}
 }

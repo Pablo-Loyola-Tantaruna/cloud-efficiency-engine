@@ -55,8 +55,10 @@ type AnalysisSummary struct {
 	// It is omitted when billing is unavailable, and is not a new invoice amount.
 	MonthlyizedCloudCostUSD *float64 `json:"monthlyizedCloudCostUsd,omitempty"`
 
-	// CostVarianceUSD compares monthlyized billing with the monthly workload model.
-	CostVarianceUSD float64 `json:"costVarianceUsd"`
+	// CostVarianceUSD compares monthlyized billing with an unscoped monthly
+	// workload model. Namespace-only reports with billing have no comparable
+	// amount, so the variance is null rather than zero or a cross-scope delta.
+	CostVarianceUSD *float64 `json:"costVarianceUsd"`
 }
 
 type WorkloadAnalysis struct {
@@ -99,6 +101,11 @@ func (report AnalysisReport) MarshalJSON() ([]byte, error) {
 		// workload inventory does not. Preserve attribution for inspection
 		// without treating omitted namespace demand as removable capacity.
 		capacityAttribution = nil
+		if report.Billing != nil {
+			// Also suppress stale cross-scope values when reserializing a
+			// previously generated report with known namespace scope.
+			copy.Summary.CostVarianceUSD = nil
+		}
 	}
 	copy.TopRecommendations = buildTopRecommendations(
 		report.Workloads,
