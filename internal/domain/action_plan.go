@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type ActionPlanStatus string
 
@@ -44,17 +47,8 @@ func (p ActionPlan) Validate() error {
 	if len(p.Actions) == 0 {
 		return fmt.Errorf("action plan must contain at least one action")
 	}
-	// IDs select actions and define execution idempotency within a plan.
-	// Repeating an ID would make that selection ambiguous and inflate savings.
-	seenIDs := make(map[string]struct{}, len(p.Actions))
-	for _, action := range p.Actions {
-		if err := action.Validate(); err != nil {
-			return fmt.Errorf("invalid action %q: %w", action.ID, err)
-		}
-		if _, exists := seenIDs[action.ID]; exists {
-			return fmt.Errorf("duplicate action id %q", action.ID)
-		}
-		seenIDs[action.ID] = struct{}{}
+	if err := validateActionTargets(p.Actions); err != nil {
+		return err
 	}
 	if p.TotalMonthlySavingsUSD <= 0 || p.TotalAnnualizedSavingsUSD <= 0 {
 		return fmt.Errorf("action plan savings must be greater than zero")
@@ -63,6 +57,67 @@ func (p ActionPlan) Validate() error {
 		return fmt.Errorf("action plan requires explicit approval")
 	}
 	return nil
+}
+
+func validateActionTargets(actions []Action) error {
+	// IDs select actions and define execution idempotency within a plan.
+	// Repeating an ID would make that selection ambiguous and inflate savings.
+	seenIDs := make(map[string]struct{}, len(actions))
+	seenTargets := make(map[actionTarget]map[string]struct{}, len(actions))
+	for _, action := range actions {
+		if err := action.Validate(); err != nil {
+			return fmt.Errorf("invalid action %q: %w", action.ID, err)
+		}
+		if _, exists := seenIDs[action.ID]; exists {
+			return fmt.Errorf("duplicate action id %q", action.ID)
+		}
+		seenIDs[action.ID] = struct{}{}
+		target, container, known := actionResourceTarget(action)
+		if !known {
+			continue
+		}
+		containers := seenTargets[target]
+		// An implicit container may refer to the same sole container as an
+		// explicit name. Do not sum those estimates or permit competing changes.
+		_, exact := containers[container]
+		_, implicit := containers[""]
+		if exact || implicit || (container == "" && len(containers) > 0) {
+			return fmt.Errorf("overlapping action target for action %q", action.ID)
+		}
+		if containers == nil {
+			containers = make(map[string]struct{})
+			seenTargets[target] = containers
+		}
+		containers[container] = struct{}{}
+	}
+	return nil
+}
+
+// The type identifies the resource dimension changed by the action. CPU and
+// memory requests for the same container are independent dimensions.
+type actionTarget struct {
+	provider     CloudProvider
+	cluster      string
+	actionType   ActionType
+	resource     string
+	workloadType WorkloadType
+}
+
+func actionResourceTarget(action Action) (actionTarget, string, bool) {
+	target := actionTarget{provider: action.Provider, cluster: action.Cluster, actionType: action.Type}
+	switch action.Type {
+	case ActionReduceNodeGroup:
+		target.resource = action.NodeGroup
+		return target, "", true
+	case ActionRightsizeWorkloadCPU, ActionRightsizeWorkloadMemory:
+		// Match the reference and container normalization used by the
+		// Kubernetes executor without changing the persisted action identity.
+		target.resource = strings.Trim(action.Workload, "/")
+		target.workloadType = action.WorkloadType
+		return target, strings.TrimSpace(action.Container), true
+	default:
+		return actionTarget{}, "", false
+	}
 }
 
 func validActionPlanStatus(status ActionPlanStatus) bool {
