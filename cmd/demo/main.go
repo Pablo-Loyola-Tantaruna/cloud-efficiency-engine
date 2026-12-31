@@ -32,10 +32,11 @@ const (
 
 func main() {
 	metrics := flag.Bool("metrics", false, "print the Prometheus exposition instead of the JSON report")
+	htmlReport := flag.Bool("html", false, "print a self-contained HTML report instead of JSON")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := run(ctx, os.Stdout, *metrics); err != nil {
+	if err := runDemo(ctx, os.Stdout, *metrics, *htmlReport); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

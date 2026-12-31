@@ -7,6 +7,7 @@ with Go 1.26 and module dependencies available:
 ```sh
 go run ./cmd/demo > report.json
 jq '.summary, .topRecommendations' report.json
+go run ./cmd/demo -html > report.html
 go run ./cmd/demo -metrics
 go test ./cmd/demo
 ```
@@ -17,6 +18,10 @@ handler (`POST /api/v1/analyze`), and HTTP metrics handler (`GET /metrics`).
 Nothing is deployed, and no action plans or remediations are executed. API output
 goes to stdout, so the JSON can be saved or piped into another tool. The metrics
 option performs the same analysis, then prints its metrics instead of the report.
+The `-html` option renders the same analysis report as a self-contained HTML
+page with no remote assets or scripts. Open `report.html` locally in a browser
+to inspect modeled costs, evidence and recommendations. HTML and metrics are
+mutually exclusive; without either flag the default JSON output is unchanged.
 
 The synthetic `synthetic-demo/example-api` deployment has three replicas,
 each with 1000m requested CPU and 200m usage, plus 2 GiB requested memory
