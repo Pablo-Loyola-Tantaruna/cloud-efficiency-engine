@@ -3,6 +3,7 @@ package actions
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -62,4 +63,24 @@ func actionPlanID(provider domain.CloudProvider, cluster string, actions []domai
 		_, _ = h.Write([]byte(action.ID))
 	}
 	return "plan-" + hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// ScopedActionPlanID identifies an authenticated plan by its tenant and full
+// action definitions. The versioned prefix distinguishes new plans from the
+// legacy IDs based only on provider, cluster and action IDs.
+func ScopedActionPlanID(plan domain.ActionPlan) (string, error) {
+	if strings.TrimSpace(plan.TenantID) == "" {
+		return "", fmt.Errorf("action plan tenant must not be empty")
+	}
+	seed, err := json.Marshal(struct {
+		TenantID string
+		Provider domain.CloudProvider
+		Cluster  string
+		Actions  []domain.Action
+	}{TenantID: plan.TenantID, Provider: plan.Provider, Cluster: plan.Cluster, Actions: plan.Actions})
+	if err != nil {
+		return "", fmt.Errorf("encode action plan identity: %w", err)
+	}
+	sum := sha256.Sum256(seed)
+	return "plan-v2-" + hex.EncodeToString(sum[:16]), nil
 }
