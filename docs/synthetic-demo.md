@@ -23,6 +23,35 @@ page with no remote assets or scripts. Open `report.html` locally in a browser
 to inspect modeled costs, evidence and recommendations. HTML and metrics are
 mutually exclusive; without either flag the default JSON output is unchanged.
 
+## Render a saved analysis without a live analysis
+
+```sh
+go run ./cmd/demo -from-json < saved-analysis.json > saved-analysis.html
+```
+
+This mode reads one current-format `AnalysisReport` JSON object from standard
+input (at most 8 MiB, valid UTF-8), and prints HTML to stdout. It does not
+start the synthetic fixture, contact cloud services, recalculate the report,
+or execute recommendations. Do not redirect stdout to the source JSON file.
+The current API report has no version field. Missing/null required displayed
+fields, duplicate keys, case aliases of displayed fields, unknown fields, invalid
+scopes or workload counts, and
+trailing JSON are rejected before emitting HTML; optional missing cost or
+history evidence is explicitly shown as unavailable. Optional scalar fields
+must be omitted rather than null, including an absent namespace filter. The renderer checks
+structure and basic value ranges, not whether estimates or recommendations are
+accurate. Imported data remains unverified and is not presented as synthetic
+or as actual cloud billing. Billing, cost attribution, cluster-level
+recommendations, and other non-displayed fields are not rendered. Imported
+recommendation impact omitted or zero is labeled as no nonzero impact reported.
+Do not share an HTML file containing sensitive workload names without reviewing
+its contents. No upload or network access is performed by the renderer.
+
+`-from-json` implies HTML (it can also be used with `-html`) and conflicts
+with `-metrics`. The existing synthetic commands above are unchanged.
+
+## Synthetic fixture details
+
 The synthetic `synthetic-demo/example-api` deployment has three replicas,
 each with 1000m requested CPU and 200m usage, plus 2 GiB requested memory
 and 700 MiB usage. The fixture emits the summed workload totals (3000m/600m

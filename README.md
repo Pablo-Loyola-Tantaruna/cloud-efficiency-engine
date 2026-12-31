@@ -24,7 +24,9 @@ The goal is simple:
 Run `go run ./cmd/demo` for an illustrative workload analysis using
 synthetic Prometheus data and the existing analysis API. No Kubernetes
 cluster or cloud credentials are required. For a shareable offline view, run
-`go run ./cmd/demo -html > report.html`.
+`go run ./cmd/demo -html > report.html`. To render a previously saved analysis
+without running the fixture or a cloud request, use
+`go run ./cmd/demo -from-json < report.json > imported.html`.
 
 See [the synthetic demo guide](docs/synthetic-demo.md) for the report,
 metrics, and test commands.
