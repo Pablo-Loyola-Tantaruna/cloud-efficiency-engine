@@ -23,31 +23,23 @@ spec:
         - record: cee:analysis_success_rate
           expr: |
             (
-              sum(
-                cee_scheduler_success_total
+              (
+                sum(cee_scheduler_success_total)
+                or (0 * sum(cee_scheduler_runs_total))
               )
               /
-              clamp_min(
-                sum(
-                  cee_scheduler_runs_total
-                ),
-                1
-              )
+              (sum(cee_scheduler_runs_total) > 0)
             ) * 100
 
         - record: cee:analysis_failure_rate
           expr: |
             (
-              sum(
-                cee_scheduler_failure_total
+              (
+                sum(cee_scheduler_failure_total)
+                or (0 * sum(cee_scheduler_runs_total))
               )
               /
-              clamp_min(
-                sum(
-                  cee_scheduler_runs_total
-                ),
-                1
-              )
+              (sum(cee_scheduler_runs_total) > 0)
             ) * 100
 
         - record: cee:http_requests_per_second
@@ -61,23 +53,16 @@ spec:
         - record: cee:http_error_rate
           expr: |
             (
-              sum(
-                rate(
-                  cee_http_requests_total{
-                    status=~"5.."
-                  }[5m]
-                )
+              (
+                sum(rate(cee_http_requests_total{status=~"5.."}[5m]))
+                or (0 * sum(rate(cee_http_requests_total[5m])))
               )
               /
-              clamp_min(
-                sum(
-                  rate(
-                    cee_http_requests_total[5m]
-                  )
-                ),
-                0.000001
-              )
+              (sum(rate(cee_http_requests_total[5m])) > 0)
             ) * 100
+            unless sum(
+              cee_http_requests_total unless rate(cee_http_requests_total[5m])
+            )
 
         - record: cee:monthly_savings_percentage
           expr: |

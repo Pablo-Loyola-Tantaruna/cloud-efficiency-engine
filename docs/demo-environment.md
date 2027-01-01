@@ -968,7 +968,12 @@ A namespace without a recorded successful run has no freshness series. After
 at least one attempted analysis, the separate no-success alert covers a namespace
 with no successful run for 15 minutes. Missing scheduler telemetry alone is not
 evidence of either freshness or a failed run. The success and HTTP error rate
-recording rules already express percentages on the 0–100 scale.
+recording rules already express percentages on the 0–100 scale. A missing
+scheduler outcome is zero when completed runs are observed; no completed runs
+mean no percentage. For HTTP, traffic with no 5xx response category yields 0%.
+No recent traffic or a newly observed request series without enough samples to
+calculate its rate leaves the HTTP error percentage unavailable rather than
+reporting a misleading zero.
 
 ---
 

@@ -6,6 +6,10 @@ from pathlib import Path
 from test_finops_sources import DEPLOY, read_dashboards, read_yaml, sample
 
 STALE = "cee:analysis_stale"
+SUCCESS_RATE = "cee:analysis_success_rate"
+FAILURE_RATE = "cee:analysis_failure_rate"
+HTTP_ERROR_RATE = "cee:http_error_rate"
+RECORDINGS = (STALE, SUCCESS_RATE, FAILURE_RATE, HTTP_ERROR_RATE)
 STALE_ALERT = "CloudEfficiencyAnalysisStale"
 NEVER_ALERT = "CloudEfficiencyNoSuccessfulAnalysis"
 DURATION = "30s"
@@ -18,13 +22,13 @@ def selected_groups(manifests):
         if not doc or doc.get("kind") != "PrometheusRule":
             continue
         for group in doc["spec"]["groups"]:
-            rules = [rule for rule in group["rules"] if rule.get("record") == STALE
+            rules = [rule for rule in group["rules"] if rule.get("record") in RECORDINGS
                      or rule.get("alert") in (STALE_ALERT, NEVER_ALERT)]
             if rules:
                 groups.append({**group, "rules": rules})
     groups.sort(key=lambda group: "record" not in group["rules"][0])
     names = [rule.get("record", rule.get("alert")) for group in groups for rule in group["rules"]]
-    assert sorted(names) == sorted([STALE, STALE_ALERT, NEVER_ALERT]), names
+    assert sorted(names) == sorted([*RECORDINGS, STALE_ALERT, NEVER_ALERT]), names
     return groups
 
 
@@ -117,13 +121,65 @@ def dashboard_fixture():
     ], "promql_expr_test": tests}
 
 
+def ratio_sample(metric, value):
+    return [] if value is None else [sample(f'{{__name__="{metric}"}}', value)]
+
+
+def scheduler_ratio_fixtures():
+    # The counter vec creates each outcome only when observed. A missing
+    # outcome is zero only with evidence of completed runs.
+    cases = [
+        ([series("cee_scheduler_runs_total", "a", "5"),
+          series("cee_scheduler_success_total", "a", "5")], 100, 0),
+        ([series("cee_scheduler_runs_total", "a", "3"),
+          series("cee_scheduler_failure_total", "a", "3")], 0, 100),
+        ([series("cee_scheduler_runs_total", "a", "3"),
+          series("cee_scheduler_success_total", "a", "3"),
+          series("cee_scheduler_runs_total", "b", "1"),
+          series("cee_scheduler_failure_total", "b", "1")], 75, 25),
+        ([series("cee_scheduler_runs_total", "a", "0"),
+          series("cee_scheduler_success_total", "a", "0"),
+          series("cee_scheduler_failure_total", "a", "0")], None, None),
+        ([], None, None),
+    ]
+    return [{"interval": "1m", "input_series": inputs, "promql_expr_test": [
+        query(SUCCESS_RATE, "0m", ratio_sample(SUCCESS_RATE, success)),
+        query(FAILURE_RATE, "0m", ratio_sample(FAILURE_RATE, failure)),
+    ]} for inputs, success, failure in cases]
+
+
+def http_counter(status, values):
+    return {"series": f'cee_http_requests_total{{cee_metrics_source="api",status="{status}",method="GET",path="/health"}}',
+            "values": values}
+
+
+def http_ratio_fixtures():
+    cases = [
+        ([http_counter("200", "0+60x5")], 0),
+        ([http_counter("404", "0+60x5")], 0),
+        ([http_counter("200", "0+48x5"), http_counter("500", "0+12x5")], 20),
+        ([http_counter("500", "0+60x5")], 100),
+        ([http_counter("200", "100+0x5"), http_counter("500", "2+0x5")], None),
+        ([http_counter("200", "0+60x5"), http_counter("500", "_ _ _ _ _ 1")], None),
+        ([http_counter("200", "0+48x5"), http_counter("500", "0+12x5"),
+          http_counter("503", "_ _ _ _ _ 1")], None),
+        ([http_counter("500", "0+60x5"), http_counter("200", "_ _ _ _ _ 1")], None),
+        ([http_counter("200", "_ _ _ _ _ 1")], None),
+        ([], None),
+    ]
+    return [{"interval": "1m", "input_series": inputs, "promql_expr_test": [
+        query(HTTP_ERROR_RATE, "5m", ratio_sample(HTTP_ERROR_RATE, expected)),
+    ]} for inputs, expected in cases]
+
+
 def write_fixture(output, name, manifests):
     groups = selected_groups(manifests)
     rules_name = f"{name}-scheduler-rules.json"
     (output / rules_name).write_text(json.dumps({"groups": groups}), encoding="utf-8")
     tests = {"rule_files": [rules_name], "evaluation_interval": DURATION,
              "group_eval_order": [group["name"] for group in groups],
-             "tests": [scheduler_fixture(groups), missing_scheduler_fixture(groups), dashboard_fixture()]}
+             "tests": [scheduler_fixture(groups), missing_scheduler_fixture(groups), dashboard_fixture(),
+                       *scheduler_ratio_fixtures(), *http_ratio_fixtures()]}
     (output / f"{name}-scheduler-tests.json").write_text(json.dumps(tests), encoding="utf-8")
 
 
