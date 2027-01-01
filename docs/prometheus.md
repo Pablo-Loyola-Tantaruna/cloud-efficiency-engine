@@ -27,3 +27,13 @@ choosing a value by response order or assuming the series can be summed.
 Ensure that the queried endpoint supplies a deduplicated, workload-level
 aggregate (including when querying overlapping Prometheus sources). Matching
 identities across different metrics are expected and are merged normally.
+
+### Instant workload quantity validation
+
+Workload instant measurements must be finite, nonnegative and representable
+as signed 64-bit CPU millicores or memory bytes. Valid fractional resource
+measurements keep the existing truncation toward zero. Desired replica counts
+must be whole nonnegative numbers representable as a Go `int`. Invalid
+measurements cause the analysis to fail, rather than publishing a negative
+or wrapped resource quantity and a misleading cost estimate. Zero is still
+valid; the separate historical decision and data confidence rules are unchanged.

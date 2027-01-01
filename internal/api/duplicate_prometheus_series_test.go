@@ -17,8 +17,23 @@ import (
 	"cloud-efficiency-engine/internal/pricing"
 )
 
-func TestAnalyzeRejectsAmbiguousPrometheusSeries(t *testing.T) {
-	for _, mode := range []string{"control", "duplicate instant", "reversed instant", "duplicate range", "reversed range"} {
+func TestAnalyzeRejectsInvalidPrometheusEvidence(t *testing.T) {
+	cases := []struct {
+		name, metric, value string
+	}{
+		{name: "control"},
+		{name: "duplicate instant"},
+		{name: "reversed instant"},
+		{name: "duplicate range"},
+		{name: "reversed range"},
+		{name: "negative CPU request", metric: "cpu_request_millicores", value: "-1"},
+		{name: "nan CPU usage", metric: "cpu_usage_millicores", value: "NaN"},
+		{name: "memory request overflow", metric: "memory_request_bytes", value: "1e20"},
+		{name: "infinite memory usage", metric: "memory_usage_bytes", value: "+Inf"},
+		{name: "fractional replicas", metric: "replicas", value: "1.5"},
+	}
+	for _, tc := range cases {
+		mode := tc.name
 		t.Run(mode, func(t *testing.T) {
 			fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				values := map[string]string{"cpu_request_millicores": "3000", "cpu_usage_millicores": "600", "memory_request_bytes": "6442450944", "memory_usage_bytes": "2202009600", "replicas": "3"}
@@ -32,6 +47,9 @@ func TestAnalyzeRejectsAmbiguousPrometheusSeries(t *testing.T) {
 				resultType := "vector"
 				if r.URL.Path == "/api/v1/query_range" {
 					resultType = "matrix"
+				}
+				if resultType == "vector" && key == tc.metric {
+					value = tc.value
 				}
 				series := func(source, sample string) map[string]any {
 					row := map[string]any{"metric": map[string]string{"namespace": "demo", "workload": "api", "source": source}}
@@ -77,7 +95,7 @@ func TestAnalyzeRejectsAmbiguousPrometheusSeries(t *testing.T) {
 			}
 			var result ErrorResponse
 			if response.Code != http.StatusInternalServerError || json.Unmarshal(response.Body.Bytes(), &result) != nil || result.Code != ErrCodeAnalysisFailed {
-				t.Errorf("ambiguous fixture returned status %d, expected ANALYSIS_FAILED", response.Code)
+				t.Errorf("invalid fixture returned status %d, expected ANALYSIS_FAILED", response.Code)
 			}
 		})
 	}
