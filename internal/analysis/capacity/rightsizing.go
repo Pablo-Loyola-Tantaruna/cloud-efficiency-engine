@@ -89,6 +89,11 @@ func effectiveRequests(workload WorkloadAnalysisView) (int64, int64) {
 	cpu := workload.CurrentCPURequestMillicores
 	memory := workload.CurrentMemoryRequestBytes
 	for _, recommendation := range workload.Recommendations {
+		// An advisory is not evidence that the cluster can operate with
+		// fewer requested resources. Model only trusted suggestions.
+		if recommendation.Confidence != domain.ConfidenceMedium && recommendation.Confidence != domain.ConfidenceHigh {
+			continue
+		}
 		if recommendation.SuggestedCPURequestMillicores > 0 && (cpu <= 0 || recommendation.SuggestedCPURequestMillicores < cpu) {
 			cpu = recommendation.SuggestedCPURequestMillicores
 		}
