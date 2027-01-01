@@ -177,10 +177,11 @@ components:
         namespace:
           type: string
           minLength: 1
-          maxLength: 253
+          maxLength: 63
+          pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
 
           description: |
-            Kubernetes namespace to analyze.
+            Kubernetes namespace to analyze (a DNS label).
 
           example: cloud-efficiency-engine
 
