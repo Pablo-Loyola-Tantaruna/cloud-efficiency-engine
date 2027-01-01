@@ -987,8 +987,17 @@ CloudEfficiencyNoSuccessfulAnalysis
 CloudEfficiencySchedulerFailures
 CloudEfficiencyCriticalRecommendations
 CloudEfficiencyHighSavingsOpportunity
+CloudEfficiencyCriticalSavingsOpportunity
 CloudEfficiencyHighHTTPErrorRate
+CloudEfficiencyLowOptimizationCoverage
 ```
+
+Both the raw Kubernetes manifests and the Helm chart include these alert
+names. The critical savings alert uses scheduled FinOps series per namespace
+($5,000 or more for ten minutes). The existing high-savings warning uses
+$1,000 per namespace in the raw manifests and $1,000 aggregated across namespaces
+in Helm. HTTP errors above 5% must persist for five minutes; optimization
+coverage below 5% must persist for thirty minutes.
 
 Verify the rules:
 

@@ -186,3 +186,7 @@ jobs:
         run: |
           python .github/scripts/test_scheduler_health.py --helm-rendered rendered.yaml --output-dir "$RUNNER_TEMP/scheduler-health"
           docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/scheduler-health:/tests:ro" prom/prometheus:v3.5.0 test rules /tests/kubernetes-scheduler-tests.json /tests/helm-scheduler-tests.json
+      - name: Test alert availability and timing across deployment methods
+        run: |
+          python .github/scripts/test_alert_parity.py --helm-rendered rendered.yaml --output-dir "$RUNNER_TEMP/alert-parity"
+          docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/alert-parity:/tests:ro" prom/prometheus:v3.5.0 test rules /tests/kubernetes-alert-tests.json /tests/helm-alert-tests.json

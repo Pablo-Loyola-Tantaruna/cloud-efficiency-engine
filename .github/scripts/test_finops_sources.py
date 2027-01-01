@@ -107,7 +107,7 @@ def business_rule_tests(rendered):
                 elif rule.get("alert") in ("CloudEfficiencyHighSavingsOpportunity", "CloudEfficiencyCriticalSavingsOpportunity"):
                     # Manual savings exceed the threshold; scheduled savings do not.
                     tests.append(query_test(rule["expr"], []))
-    assert len(tests) == 5, "Both recording rules and all three savings alerts must be covered"
+    assert len(tests) == 6, "Both recording rules and all four savings alerts must be covered"
     return tests
 
 
@@ -149,7 +149,7 @@ def positive_scheduled_alert_tests(tests):
             f'{{__name__="{metric}",{SOURCE}="finops",namespace="payments"}}'
         )
         expected.append(query_test(expr, [sample(result_labels, 6000)]))
-    assert len(expected) == 3
+    assert len(expected) == 4
     return {"interval": "1m", "input_series": series, "promql_expr_test": expected}
 
 

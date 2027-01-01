@@ -76,4 +76,37 @@ spec:
           annotations:
             summary: "High savings opportunity detected"
             description: "The engine identified at least $1000 of estimated monthly savings."
+
+        - alert: CloudEfficiencyCriticalSavingsOpportunity
+          expr: |
+            cee_potential_savings_usd{cee_metrics_source="finops"} >= 5000
+          for: 10m
+          labels:
+            severity: critical
+            category: finops
+          annotations:
+            summary: "Critical cloud savings opportunity detected"
+            description: "The engine identified at least $5000 of estimated monthly savings."
+
+        - alert: CloudEfficiencyHighHTTPErrorRate
+          expr: |
+            cee:http_error_rate > 5
+          for: 5m
+          labels:
+            severity: warning
+            category: application
+          annotations:
+            summary: "Cloud Efficiency HTTP error rate is high"
+            description: "More than 5% of HTTP requests are returning 5xx responses."
+
+        - alert: CloudEfficiencyLowOptimizationCoverage
+          expr: |
+            cee:optimization_coverage_percentage < 5
+          for: 30m
+          labels:
+            severity: info
+            category: finops
+          annotations:
+            summary: "Low optimization coverage"
+            description: "Less than 5% of analyzed workloads currently have optimization recommendations."
   {{- end }}
