@@ -77,6 +77,13 @@ from an incomplete response. See
 [GetCostAndUsage](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html)
 and [Cost Explorer pricing](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/).
 
+When CLOUD_ACCOUNT_ID is explicitly configured for AWS, Cost Explorer filters
+by the linked account ID, intersecting any requested service filter. An empty
+account ID retains the legacy credential-visible billing scope (which may
+include multiple organization accounts). This is an account-level billing
+filter, not a region/cluster filter or a tenant-authorization boundary. See
+[AWS Filter Expressions](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_Expression.html).
+
 Azure Cost Management billing rejects paginated responses without requesting
 additional pages. Nonempty billing rows must have an unambiguous cost column,
 an explicit consistent currency code, and a finite numeric amount. Truncated

@@ -253,3 +253,34 @@ func assertCompleteCostExplorerReport(t *testing.T, report billing.CostReport, e
 		t.Fatalf("unexpected complete report %#v: %v", report, err)
 	}
 }
+
+func TestCostExplorerBillingUsesConfiguredAccountScope(t *testing.T) {
+	const accountID = "123456789012"
+	const service = "Amazon Elastic Compute Cloud - Compute"
+	accountFilter := types.Expression{Dimensions: &types.DimensionValues{Key: types.DimensionLinkedAccount, Values: []string{accountID}}}
+	serviceFilter := types.Expression{Dimensions: &types.DimensionValues{Key: types.DimensionService, Values: []string{service}}}
+	cases := []struct {
+		name, account, service string
+		want                   *types.Expression
+	}{
+		{"legacy unscoped", "", "", nil},
+		{"service only", "", service, &serviceFilter},
+		{"account only", accountID, "", &accountFilter},
+		{"account and service", accountID, service, &types.Expression{And: []types.Expression{accountFilter, serviceFilter}}},
+	}
+	start := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &costExplorerMock{output: &costexplorer.GetCostAndUsageOutput{ResultsByTime: []types.ResultByTime{{TimePeriod: &types.DateInterval{Start: aws.String("2026-08-01"), End: aws.String("2026-08-02")}, Groups: []types.Group{{Keys: []string{"EC2"}, Metrics: map[string]types.MetricValue{"AmortizedCost": {Amount: aws.String("12.50"), Unit: aws.String("USD")}}}}}}}}
+			source := NewBillingSource(NewCostExplorerBillingClient(mock))
+			report, err := source.GetCostWithContext(context.Background(), domain.AnalysisContext{Provider: domain.CloudProviderAWS, AccountID: tc.account, Region: "us-west-2", ClusterName: "synthetic-cluster"}, billing.CostQuery{Start: start, End: start.Add(time.Hour), Service: tc.service})
+			if err != nil || report.TotalUSD != 12.50 {
+				t.Fatalf("unexpected report %#v / %v", report, err)
+			}
+			want := &costexplorer.GetCostAndUsageInput{TimePeriod: &types.DateInterval{Start: aws.String("2026-08-01"), End: aws.String("2026-08-02")}, Granularity: types.GranularityDaily, Metrics: []string{"AmortizedCost"}, GroupBy: []types.GroupDefinition{{Type: types.GroupDefinitionTypeDimension, Key: aws.String("SERVICE")}}, Filter: tc.want}
+			if mock.calls != 1 || !reflect.DeepEqual(mock.input, want) {
+				t.Fatalf("expected exactly one scoped query: calls=%d got %#v want %#v", mock.calls, mock.input, want)
+			}
+		})
+	}
+}

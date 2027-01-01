@@ -193,19 +193,7 @@ func (c *CostExplorerBillingClient) GetCost(
 			},
 		}
 
-	if query.Service != "" {
-
-		input.Filter =
-			&types.Expression{
-				Dimensions: &types.DimensionValues{
-					Key: awsServiceDimension,
-
-					Values: []string{
-						query.Service,
-					},
-				},
-			}
-	}
+	input.Filter = awsBillingScopeFilter(analysisContext.AccountID, query.Service)
 
 	output, err :=
 		c.client.GetCostAndUsage(
@@ -236,6 +224,28 @@ func (c *CostExplorerBillingClient) GetCost(
 		start,
 		end,
 	), nil
+}
+
+func awsBillingScopeFilter(accountID, service string) *types.Expression {
+	filters := make([]types.Expression, 0, 2)
+	if accountID != "" {
+		filters = append(filters, types.Expression{
+			Dimensions: &types.DimensionValues{Key: types.DimensionLinkedAccount, Values: []string{accountID}},
+		})
+	}
+	if service != "" {
+		filters = append(filters, types.Expression{
+			Dimensions: &types.DimensionValues{Key: awsServiceDimension, Values: []string{service}},
+		})
+	}
+	switch len(filters) {
+	case 0:
+		return nil
+	case 1:
+		return &filters[0]
+	default:
+		return &types.Expression{And: filters}
+	}
 }
 
 func mapCostExplorerResponse(
