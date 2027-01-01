@@ -90,6 +90,12 @@ recommendations (`advisoryOnlyWorkloads`). The independent
 A workload may warrant investigation without being optimizable; an optimizable
 workload does not imply an executable action or actual billed savings.
 
+Workload-level cost attribution uses total CPU and memory requests. For
+per-replica inputs, requests are multiplied by the replica count (zero replicas
+contribute zero demand); observed totals are used unchanged, regardless of the
+desired replica count. These allocations remain estimates, not per-workload
+invoices.
+
 Example:
 
 ```text

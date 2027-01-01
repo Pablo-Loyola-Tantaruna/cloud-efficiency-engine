@@ -51,6 +51,7 @@ type WorkloadCostAllocation struct {
 
 	Namespace string `json:"namespace"`
 
+	// Requests are totals across the workload, regardless of source units.
 	CPURequestMillicores int64 `json:"cpuRequestMillicores"`
 
 	MemoryRequestBytes int64 `json:"memoryRequestBytes"`
@@ -163,16 +164,20 @@ func (a *CostAttributor) Attribute(
 		}
 
 	for _, workload := range workloads {
+		cpuRequest, memoryRequest, err := totalAttributionRequests(workload)
+		if err != nil {
+			return AttributionReport{}, err
+		}
 
 		cpuPercentage :=
 			allocationPercentage(
-				workload.CPURequestMillicores,
+				cpuRequest,
 				cluster.CPUCapacityMillicores,
 			)
 
 		memoryPercentage :=
 			allocationPercentage(
-				workload.MemoryRequestBytes,
+				memoryRequest,
 				cluster.MemoryCapacityBytes,
 			)
 
@@ -196,9 +201,9 @@ func (a *CostAttributor) Attribute(
 
 				Namespace: workload.Namespace,
 
-				CPURequestMillicores: workload.CPURequestMillicores,
+				CPURequestMillicores: cpuRequest,
 
-				MemoryRequestBytes: workload.MemoryRequestBytes,
+				MemoryRequestBytes: memoryRequest,
 
 				CPUAllocationPercentage: round(
 					cpuPercentage,
@@ -242,6 +247,23 @@ func (a *CostAttributor) Attribute(
 		)
 
 	return report, nil
+}
+
+// Match the cost calculator's per-replica versus observed-total contract.
+// A per-replica request with zero replicas consumes no cluster capacity.
+func totalAttributionRequests(workload domain.WorkloadMetrics) (int64, int64, error) {
+	multiplier := int64(resourceQuantityMultiplier(workload))
+	if multiplier < 0 {
+		return 0, 0, fmt.Errorf("workload %q replica count must not be negative", workloadKey(workload))
+	}
+	if multiplier == 0 {
+		return 0, 0, nil
+	}
+	cpu, memory := workload.CPURequestMillicores, workload.MemoryRequestBytes
+	if cpu > math.MaxInt64/multiplier || cpu < math.MinInt64/multiplier || memory > math.MaxInt64/multiplier || memory < math.MinInt64/multiplier {
+		return 0, 0, fmt.Errorf("workload %q total resource requests exceed int64", workloadKey(workload))
+	}
+	return cpu * multiplier, memory * multiplier, nil
 }
 
 func allocationPercentage(

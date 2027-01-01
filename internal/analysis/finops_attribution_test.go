@@ -30,6 +30,7 @@ func (p *finopsMetricsProvider) GetWorkloads(
 			Namespace:            namespace,
 			Name:                 "payments-api",
 			Type:                 domain.WorkloadDeployment,
+			Replicas:             1,
 			CPURequestMillicores: 1000,
 			MemoryRequestBytes:   4 * 1024 * 1024 * 1024,
 		},
