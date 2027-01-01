@@ -132,14 +132,7 @@ func testAPICapacityMismatch(t *testing.T, cpu int64, resource string) {
 	registry.RegisterCapacityProvider(scope.Provider, func(domain.AnalysisContext) (capacity.Provider, error) { return namespacedCapacityFixture{}, nil })
 	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
 	t.Run("engine", func(t *testing.T) {
-		end := time.Now().UTC()
-		report, err := engine.Analyze(context.Background(), analysis.AnalysisOptions{Namespace: "demo", Context: scope, Start: end.Add(-24 * time.Hour), End: end, Step: 5 * time.Minute})
-		if err == nil || !strings.Contains(err.Error(), resource+" requests exceed cluster capacity") || report != nil {
-			if report != nil && report.Attribution != nil {
-				t.Errorf("unexpected allocated amount: %f of %f", report.Attribution.AllocatedCostUSD, report.Attribution.Cluster.MonthlyCostUSD)
-			}
-			t.Fatalf("expected explicit attribution error without partial report; got error %v", err)
-		}
+		assertEngineCapacityMismatch(t, engine, scope, resource)
 	})
 	t.Run("HTTP", func(t *testing.T) {
 		router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
@@ -160,4 +153,16 @@ func testAPICapacityMismatch(t *testing.T, cpu int64, resource string) {
 			t.Fatalf("partial report exposed: %s", w.Body.String())
 		}
 	})
+}
+
+func assertEngineCapacityMismatch(t *testing.T, engine AnalysisService, scope domain.AnalysisContext, resource string) {
+	t.Helper()
+	end := time.Now().UTC()
+	report, err := engine.Analyze(context.Background(), analysis.AnalysisOptions{Namespace: "demo", Context: scope, Start: end.Add(-24 * time.Hour), End: end, Step: 5 * time.Minute})
+	if err == nil || !strings.Contains(err.Error(), resource+" requests exceed cluster capacity") || report != nil {
+		if report != nil && report.Attribution != nil {
+			t.Errorf("unexpected allocated amount: %f of %f", report.Attribution.AllocatedCostUSD, report.Attribution.Cluster.MonthlyCostUSD)
+		}
+		t.Fatalf("expected explicit attribution error without partial report; got error %v", err)
+	}
 }
