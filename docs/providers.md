@@ -77,6 +77,15 @@ from an incomplete response. See
 [GetCostAndUsage](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html)
 and [Cost Explorer pricing](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/).
 
+GCP BigQuery billing uses a single parameterized query grouped by the export's
+currency and service description. Each period retains the service's actual
+exported cost; a missing description is left unknown unless a service was
+explicitly requested. The adapter rejects missing or non-USD currencies rather
+than returning a misleading partial USD total; an empty query is a valid zero
+report. This sums the exported `cost` field before separately reported credits,
+not the final invoice total. See the
+[GCP billing export schema](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables/standard-usage).
+
 ## Manual analysis scope
 
 The manual `POST /api/v1/analyze` endpoint uses the same configured cloud
