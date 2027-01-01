@@ -28,50 +28,19 @@ func buildTopRecommendations(
 	}
 
 	if attribution != nil {
-		workloadViews, assignments := capacityViews(workloads)
-
-		if len(attribution.Cluster.NodeGroups) == 0 {
-			clusterRecommendation, err := capacityengine.BuildClusterRightsizingRecommendation(
-				clusterName,
-				attribution.Cluster,
-				workloadViews,
-			)
-			if err == nil && clusterRecommendation != nil &&
-				clusterRecommendation.Actionable && clusterRecommendation.AnnualizedSavingsUSD > 0 {
-				recommendations = append(recommendations, *clusterRecommendation)
-			}
-		}
-
-		if len(attribution.Cluster.NodeGroups) > 0 {
-			groups := make([]cost.NodeGroupCapacity, 0, len(attribution.Cluster.NodeGroups))
-			totalNodes := int64(0)
-			for _, group := range attribution.Cluster.NodeGroups {
-				if group.NodeCount > 0 {
-					totalNodes += group.NodeCount
-				}
-			}
-
-			for _, group := range attribution.Cluster.NodeGroups {
-				if group.MonthlyCostUSD <= 0 && group.HourlyCostUSD <= 0 && totalNodes > 0 && attribution.Cluster.MonthlyCostUSD > 0 {
-					group.MonthlyCostUSD = attribution.Cluster.MonthlyCostUSD *
-						float64(group.NodeCount) / float64(totalNodes)
-					group.PricingSource = cost.PricingSourceEstimated
-				}
-				groups = append(groups, group)
-			}
-
-			nodeGroupRecommendations, groupErr :=
-				capacityengine.BuildNodeGroupRightsizingRecommendations(groups, assignments)
-			if groupErr == nil {
-				for _, recommendation := range nodeGroupRecommendations {
-					if recommendation.Actionable && recommendation.AnnualizedSavingsUSD > 0 {
-						recommendations = append(recommendations, recommendation)
-					}
-				}
-			}
-		}
+		recommendations = appendCapacityRecommendations(recommendations, workloads, clusterName, attribution.Cluster)
 	}
 
+	sortRecommendations(recommendations)
+
+	if len(recommendations) > TopRecommendationsLimit {
+		recommendations = recommendations[:TopRecommendationsLimit]
+	}
+
+	return recommendations
+}
+
+func sortRecommendations(recommendations []domain.Recommendation) {
 	sort.SliceStable(
 		recommendations,
 		func(i, j int) bool {
@@ -89,11 +58,53 @@ func buildTopRecommendations(
 		},
 	)
 
-	if len(recommendations) > TopRecommendationsLimit {
-		recommendations = recommendations[:TopRecommendationsLimit]
+}
+
+func appendCapacityRecommendations(
+	recommendations []domain.Recommendation,
+	workloads []WorkloadAnalysis,
+	clusterName string,
+	cluster cost.ClusterCapacity,
+) []domain.Recommendation {
+	workloadViews, assignments := capacityViews(workloads)
+	if len(cluster.NodeGroups) == 0 {
+		recommendation, err := capacityengine.BuildClusterRightsizingRecommendation(clusterName, cluster, workloadViews)
+		if err == nil && recommendation != nil && recommendation.Actionable && recommendation.AnnualizedSavingsUSD > 0 {
+			return append(recommendations, *recommendation)
+		}
+		return recommendations
 	}
 
+	nodeGroupRecommendations, err := capacityengine.BuildNodeGroupRightsizingRecommendations(
+		nodeGroupsWithEstimatedPricing(cluster), assignments,
+	)
+	if err != nil {
+		return recommendations
+	}
+	for _, recommendation := range nodeGroupRecommendations {
+		if recommendation.Actionable && recommendation.AnnualizedSavingsUSD > 0 {
+			recommendations = append(recommendations, recommendation)
+		}
+	}
 	return recommendations
+}
+
+func nodeGroupsWithEstimatedPricing(cluster cost.ClusterCapacity) []cost.NodeGroupCapacity {
+	groups := make([]cost.NodeGroupCapacity, 0, len(cluster.NodeGroups))
+	totalNodes := int64(0)
+	for _, group := range cluster.NodeGroups {
+		if group.NodeCount > 0 {
+			totalNodes += group.NodeCount
+		}
+	}
+	for _, group := range cluster.NodeGroups {
+		if group.MonthlyCostUSD <= 0 && group.HourlyCostUSD <= 0 && totalNodes > 0 && cluster.MonthlyCostUSD > 0 {
+			group.MonthlyCostUSD = cluster.MonthlyCostUSD * float64(group.NodeCount) / float64(totalNodes)
+			group.PricingSource = cost.PricingSourceEstimated
+		}
+		groups = append(groups, group)
+	}
+	return groups
 }
 
 // Normalize effective demand once for both cluster and node-group models.
