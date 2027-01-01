@@ -182,3 +182,7 @@ jobs:
           python -m pip install --disable-pip-version-check --only-binary :all: PyYAML==6.0.3
           python .github/scripts/test_finops_sources.py --helm-rendered rendered.yaml > "$RUNNER_TEMP/finops-sources.json"
           docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/finops-sources.json:/tests/finops-sources.json:ro" prom/prometheus:v3.5.0 test rules /tests/finops-sources.json
+      - name: Test scheduler health alerts and dashboard units
+        run: |
+          python .github/scripts/test_scheduler_health.py --helm-rendered rendered.yaml --output-dir "$RUNNER_TEMP/scheduler-health"
+          docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/scheduler-health:/tests:ro" prom/prometheus:v3.5.0 test rules /tests/kubernetes-scheduler-tests.json /tests/helm-scheduler-tests.json

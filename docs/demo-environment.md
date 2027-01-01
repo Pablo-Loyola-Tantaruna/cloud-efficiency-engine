@@ -951,7 +951,7 @@ cee_scheduler_last_duration_seconds
 
 ## 26. Scheduler freshness
 
-A stale analysis is detected when more than one hour has passed since the last successful scheduled analysis.
+A stale analysis is detected when more than one hour has passed since the last successful scheduled analysis. The recording rule emits 0 or 1 per namespace with a recorded successful run.
 
 ```promql
 cee:analysis_stale
@@ -964,6 +964,12 @@ Expected:
 1 = stale
 ```
 
+A namespace without a recorded successful run has no freshness series. After
+at least one attempted analysis, the separate no-success alert covers a namespace
+with no successful run for 15 minutes. Missing scheduler telemetry alone is not
+evidence of either freshness or a failed run. The success and HTTP error rate
+recording rules already express percentages on the 0–100 scale.
+
 ---
 
 ## 27. Prometheus alerts
@@ -972,6 +978,7 @@ Cloud Efficiency Engine exposes alerts for scenarios such as:
 
 ```text
 CloudEfficiencyAnalysisStale
+CloudEfficiencyNoSuccessfulAnalysis
 CloudEfficiencySchedulerFailures
 CloudEfficiencyCriticalRecommendations
 CloudEfficiencyHighSavingsOpportunity
