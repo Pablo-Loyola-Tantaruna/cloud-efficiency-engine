@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -219,11 +220,7 @@ func (c *CostExplorerBillingClient) GetCost(
 		return billing.CostReport{}, fmt.Errorf("AWS Cost Explorer returned paginated results; complete billing totals are unavailable")
 	}
 
-	return mapCostExplorerResponse(
-		output,
-		start,
-		end,
-	), nil
+	return mapCostExplorerResponse(output, start, end)
 }
 
 func awsBillingScopeFilter(accountID, service string) *types.Expression {
@@ -248,149 +245,92 @@ func awsBillingScopeFilter(accountID, service string) *types.Expression {
 	}
 }
 
-func mapCostExplorerResponse(
-	output *costexplorer.GetCostAndUsageOutput,
-	start time.Time,
-	end time.Time,
-) billing.CostReport {
-
-	report :=
-		billing.CostReport{
-			Provider: domain.CloudProviderAWS,
-
-			Start: start,
-
-			End: end,
-
-			Currency: awsBillingCurrency,
-
-			Periods: make(
-				[]billing.CostPeriod,
-				0,
-			),
-		}
-
+func mapCostExplorerResponse(output *costexplorer.GetCostAndUsageOutput, start, end time.Time) (billing.CostReport, error) {
+	report := billing.CostReport{
+		Provider: domain.CloudProviderAWS,
+		Start:    start,
+		End:      end,
+		Currency: awsBillingCurrency,
+		Periods:  make([]billing.CostPeriod, 0),
+	}
 	if output == nil {
-
-		return report
+		return billing.CostReport{}, fmt.Errorf("AWS Cost Explorer returned no response")
 	}
-
 	for _, result := range output.ResultsByTime {
-
-		estimated := result.Estimated
-
-		if estimated {
-
-			report.Estimated =
-				true
+		periods, err := mapCostExplorerPeriods(result, start, end)
+		if err != nil {
+			return billing.CostReport{}, err
 		}
-
-		for _, group := range result.Groups {
-
-			service :=
-				""
-
-			if len(group.Keys) > 0 {
-
-				service =
-					group.Keys[0]
+		for _, period := range periods {
+			report.TotalUSD += period.AmountUSD
+			if math.IsInf(report.TotalUSD, 0) || math.IsNaN(report.TotalUSD) {
+				return billing.CostReport{}, fmt.Errorf("AWS Cost Explorer billing total must be finite")
 			}
-
-			metric,
-				ok :=
-				group.Metrics[awsCostMetric]
-
-			if !ok {
-
-				continue
-			}
-
-			amount := 0.0
-
-			if metric.Amount != nil {
-
-				parsed,
-					err :=
-					strconv.ParseFloat(
-						*metric.Amount,
-						64,
-					)
-
-				if err == nil {
-
-					amount =
-						parsed
-				}
-			}
-
-			unit :=
-				awsBillingCurrency
-
-			if metric.Unit != nil {
-
-				unit =
-					*metric.Unit
-			}
-
-			periodStart :=
-				start
-
-			periodEnd :=
-				end
-
-			if result.TimePeriod != nil {
-
-				if result.TimePeriod.Start != nil {
-
-					if parsed,
-						err :=
-						time.Parse(
-							"2006-01-02",
-							*result.TimePeriod.Start,
-						); err == nil {
-
-						periodStart =
-							parsed.UTC()
-					}
-				}
-
-				if result.TimePeriod.End != nil {
-
-					if parsed,
-						err :=
-						time.Parse(
-							"2006-01-02",
-							*result.TimePeriod.End,
-						); err == nil {
-
-						periodEnd =
-							parsed.UTC()
-					}
-				}
-			}
-
-			report.Periods =
-				append(
-					report.Periods,
-					billing.CostPeriod{
-						Start: periodStart,
-
-						End: periodEnd,
-
-						Service: service,
-
-						AmountUSD: amount,
-
-						Unit: unit,
-
-						Estimated: estimated,
-					},
-				)
-
-			report.TotalUSD +=
-				amount
 		}
+		report.Estimated = report.Estimated || result.Estimated
+		report.Periods = append(report.Periods, periods...)
 	}
+	return report, nil
+}
 
-	return report
+func mapCostExplorerPeriods(result types.ResultByTime, start, end time.Time) ([]billing.CostPeriod, error) {
+	groups := result.Groups
+	// Total is the aggregate of a grouped result, not an additional charge.
+	// Use it only when no groups were returned; do not invent a service name.
+	if len(groups) == 0 && len(result.Total) > 0 {
+		groups = []types.Group{{Metrics: result.Total}}
+	}
+	if result.TimePeriod != nil {
+		start = costExplorerDateOrDefault(result.TimePeriod.Start, start)
+		end = costExplorerDateOrDefault(result.TimePeriod.End, end)
+	}
+	periods := make([]billing.CostPeriod, 0, len(groups))
+	for _, group := range groups {
+		amount, err := costExplorerUSD(group.Metrics)
+		if err != nil {
+			return nil, err
+		}
+		service := ""
+		if len(group.Keys) > 0 {
+			service = group.Keys[0]
+		}
+		periods = append(periods, billing.CostPeriod{
+			Start:     start,
+			End:       end,
+			Service:   service,
+			AmountUSD: amount,
+			Unit:      awsBillingCurrency,
+			Estimated: result.Estimated,
+		})
+	}
+	return periods, nil
+}
+
+func costExplorerDateOrDefault(value *string, fallback time.Time) time.Time {
+	if value == nil {
+		return fallback
+	}
+	parsed, err := time.Parse("2006-01-02", *value)
+	if err != nil {
+		return fallback
+	}
+	return parsed.UTC()
+}
+
+func costExplorerUSD(metrics map[string]types.MetricValue) (float64, error) {
+	metric, ok := metrics[awsCostMetric]
+	if !ok {
+		return 0, fmt.Errorf("AWS Cost Explorer billing row lacks AmortizedCost")
+	}
+	if aws.ToString(metric.Unit) != awsBillingCurrency {
+		return 0, fmt.Errorf("AWS Cost Explorer billing row requires explicit USD currency")
+	}
+	if metric.Amount == nil {
+		return 0, fmt.Errorf("AWS Cost Explorer billing row lacks an amount")
+	}
+	amount, err := strconv.ParseFloat(*metric.Amount, 64)
+	if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) {
+		return 0, fmt.Errorf("AWS Cost Explorer billing amount must be finite and numeric")
+	}
+	return amount, nil
 }
