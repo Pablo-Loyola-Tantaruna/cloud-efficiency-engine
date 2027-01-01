@@ -227,19 +227,29 @@ func TestCostExplorerRejectsIncompleteBillingWithoutExtraRequests(t *testing.T) 
 				t.Fatalf("expected exactly one initial request, got %d, input %#v", mock.calls, mock.input)
 			}
 			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !reflect.DeepEqual(report, billing.CostReport{}) {
-					t.Fatalf("expected error and no report, got %#v %v", report, err)
-				}
-				if tc.providerErr != nil && !errors.Is(err, tc.providerErr) {
-					t.Fatalf("provider error lost: %v", err)
-				}
+				assertIncompleteCostExplorerReport(t, report, err, tc.wantErr, tc.providerErr)
 				return
 			}
-			if err != nil || report.TotalUSD != tc.wantAmount || len(report.Periods) != tc.wantPeriods ||
-				report.Estimated != tc.wantEstimated || !report.Start.Equal(query.Start) ||
-				!report.End.Equal(query.End) || report.Currency != "USD" || report.Provider != domain.CloudProviderAWS {
-				t.Fatalf("unexpected complete report %#v: %v", report, err)
-			}
+			assertCompleteCostExplorerReport(t, report, err, query, tc.wantAmount, tc.wantPeriods, tc.wantEstimated)
 		})
+	}
+}
+
+func assertIncompleteCostExplorerReport(t *testing.T, report billing.CostReport, err error, wantErr string, providerErr error) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), wantErr) || !reflect.DeepEqual(report, billing.CostReport{}) {
+		t.Fatalf("expected error and no report, got %#v %v", report, err)
+	}
+	if providerErr != nil && !errors.Is(err, providerErr) {
+		t.Fatalf("provider error lost: %v", err)
+	}
+}
+
+func assertCompleteCostExplorerReport(t *testing.T, report billing.CostReport, err error, query billing.CostQuery, wantAmount float64, wantPeriods int, wantEstimated bool) {
+	t.Helper()
+	if err != nil || report.TotalUSD != wantAmount || len(report.Periods) != wantPeriods ||
+		report.Estimated != wantEstimated || !report.Start.Equal(query.Start) ||
+		!report.End.Equal(query.End) || report.Currency != "USD" || report.Provider != domain.CloudProviderAWS {
+		t.Fatalf("unexpected complete report %#v: %v", report, err)
 	}
 }
