@@ -19,6 +19,11 @@ bundled rules cover Deployments; StatefulSets and DaemonSets are not included
 in these aggregates. Do not interpret them as complete inventory across all
 workload kinds.
 
+Pods positively identified as Succeeded or Failed by `kube_pod_status_phase`
+are excluded from these resource aggregates. Pending and other nonterminal
+pods remain included; missing phase evidence does not imply termination.
+Desired replica counts are unchanged.
+
 Prometheus-backed workload metrics and their resource recommendations expose
 `resourceMetricsAreTotals: true`. Cost estimates use these totals once, with no
 additional replica multiplier. Other providers supplying per-replica values

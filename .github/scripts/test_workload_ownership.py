@@ -9,6 +9,7 @@ CPU_REQUEST = "cee_workload_cpu_request_millicores"
 CPU_USAGE = "cee_workload_cpu_usage_millicores"
 MEMORY_REQUEST = "cee_workload_memory_request_bytes"
 MEMORY_USAGE = "cee_workload_memory_usage_bytes"
+REPLICAS = "cee_workload_replicas"
 RESOURCES = (CPU_REQUEST, CPU_USAGE, MEMORY_REQUEST, MEMORY_USAGE)
 OWNERS = ("cee_workload_pod_owner", "cee:pod_workload:owner")
 
@@ -16,7 +17,7 @@ OWNERS = ("cee_workload_pod_owner", "cee:pod_workload:owner")
 def extract_groups(groups):
     result = []
     for group in groups:
-        rules = [rule for rule in group["rules"] if rule.get("record") in (*OWNERS, *RESOURCES)]
+        rules = [rule for rule in group["rules"] if rule.get("record") in (*OWNERS, *RESOURCES, REPLICAS)]
         if rules:
             result.append({**group, "rules": rules})
     return result
@@ -106,15 +107,72 @@ def noncontroller_fixture(owner_metric):
             "promql_expr_test": [query(metric, []) for metric in (owner_metric, *RESOURCES)]}
 
 
+def terminal_pods_fixture(owner_metric):
+    # Positive terminal status excludes a pod; zero or missing phase does not.
+    pods = [("payments", "running", "Running"),
+            ("payments", "pending", "Pending"),
+            ("payments", "unknown", "Unknown"),
+            ("payments", "missing", None),
+            ("payments", "failed", "Failed"),
+            ("payments", "succeeded", "Succeeded"),
+            ("orders", "failed", "Running"),
+            ("retired", "p", "Succeeded")]
+    inputs = []
+    replicas = {"payments": 2, "orders": 1, "retired": 0}
+    for namespace, count in replicas.items():
+        inputs.extend([replica_owner(namespace, "rs", "api", "true"),
+                       input_series("kube_deployment_spec_replicas", f"{count}+0x6",
+                                    {"namespace": namespace, "deployment": "api"})])
+    for namespace, pod, phase in pods:
+        inputs.append(pod_owner(namespace, pod, "rs", "true"))
+        inputs.extend(pod_resources(namespace, pod, 0.25, 0.1, 268435456, 134217728))
+        if phase is not None:
+            for candidate in ("Failed", "Succeeded", "Running", "Pending", "Unknown"):
+                inputs.append(input_series("kube_pod_status_phase", f"{int(phase == candidate)}+0x6",
+                                           {"namespace": namespace, "pod": pod, "phase": candidate}))
+    eligible = [(ns, pod) for ns, pod, phase in pods if phase not in ("Failed", "Succeeded")]
+    owner_expected = [sample(f'{{__name__="{owner_metric}",namespace="{ns}",pod="{pod}",workload="api"}}', 1)
+                      for ns, pod in eligible]
+    tests = [query(owner_metric, owner_expected)]
+    for metric, value in zip(RESOURCES, (250, 100, 268435456, 134217728), strict=True):
+        tests.append(query(metric, [resource_sample(metric, "payments", "api", 4 * value),
+                                    resource_sample(metric, "orders", "api", value)]))
+    tests.append(query(REPLICAS, [sample(f'{{__name__="{REPLICAS}",deployment="api",namespace="{ns}",workload="api"}}', count)
+                                 for ns, count in replicas.items()]))
+    return {"interval": "1m", "input_series": inputs, "promql_expr_test": tests}
+
+
+def terminal_transition_fixture(owner_metric):
+    # A previously running pod counts before its phase changes, then disappears
+    # from workload resource totals even when retained CPU and memory samples exist.
+    namespace, pod = "transition", "p"
+    inputs = [pod_owner(namespace, pod, "rs", "true"),
+              replica_owner(namespace, "rs", "api", "true"),
+              *pod_resources(namespace, pod, 0.25, 0.1, 268435456, 134217728),
+              input_series("kube_pod_status_phase", "1 1 1 1 1 1 0",
+                           {"namespace": namespace, "pod": pod, "phase": "Running"}),
+              input_series("kube_pod_status_phase", "0 0 0 0 0 0 1",
+                           {"namespace": namespace, "pod": pod, "phase": "Failed"})]
+    metrics = [(owner_metric, sample(f'{{__name__="{owner_metric}",namespace="{namespace}",pod="{pod}",workload="api"}}', 1))]
+    metrics.extend((metric, resource_sample(metric, namespace, "api", value))
+                   for metric, value in zip(RESOURCES, (250, 100, 268435456, 134217728), strict=True))
+    tests = [{"expr": metric, "eval_time": "5m", "exp_samples": [expected]}
+             for metric, expected in metrics]
+    tests.extend({"expr": metric, "eval_time": "6m", "exp_samples": []}
+                 for metric, _ in metrics)
+    return {"interval": "1m", "input_series": inputs, "promql_expr_test": tests}
+
+
 def write_fixture(output, name, groups):
     groups = extract_groups(groups)
     records = [rule["record"] for group in groups for rule in group["rules"]]
     owner_metric = next(metric for metric in OWNERS if metric in records)
-    assert sorted(records) == sorted([owner_metric, *RESOURCES]), (name, records)
+    assert sorted(records) == sorted([owner_metric, *RESOURCES, REPLICAS]), (name, records)
     filename = f"{name}-workload-rules.json"
     (output / filename).write_text(json.dumps({"groups": groups}), encoding="utf-8")
     tests = {"rule_files": [filename], "evaluation_interval": "30s",
-             "tests": [controller_fixture(owner_metric), noncontroller_fixture(owner_metric)]}
+             "tests": [controller_fixture(owner_metric), noncontroller_fixture(owner_metric),
+                       terminal_pods_fixture(owner_metric), terminal_transition_fixture(owner_metric)]}
     (output / f"{name}-workload-tests.json").write_text(json.dumps(tests), encoding="utf-8")
 
 
