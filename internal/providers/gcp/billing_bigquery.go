@@ -97,13 +97,15 @@ func (c *BigQueryBillingClient) GetCostWithContext(
 	tableName := fmt.Sprintf("%s.%s.%s", c.queryProject, c.dataset, c.table)
 	sql := "SELECT\n" +
 		"  SUM(CAST(cost AS FLOAT64)) AS amount,\n" +
-		"  ANY_VALUE(currency) AS currency,\n" +
-		"  ANY_VALUE(service.description) AS service\n" +
+		"  COALESCE(currency, '') AS currency,\n" +
+		"  COALESCE(service.description, '') AS service\n" +
 		"FROM `" + tableName + "`\n" +
 		"WHERE usage_start_time >= @start_time\n" +
 		"  AND usage_start_time < @end_time\n" +
 		"  AND project.id = @project_id\n" +
-		"  AND (@service = '' OR service.description = @service)"
+		"  AND (@service = '' OR service.description = @service)\n" +
+		"GROUP BY COALESCE(currency, ''), COALESCE(service.description, '')\n" +
+		"ORDER BY 2, 3"
 
 	rows, err := c.queryer.Query(ctx, sql, []bigquery.QueryParameter{
 		{Name: "start_time", Value: query.Start.UTC()},
@@ -124,32 +126,25 @@ func (c *BigQueryBillingClient) GetCostWithContext(
 	}
 
 	for _, row := range rows {
-		if row.Currency != "" {
-			report.Currency = row.Currency
+		// Never mix or silently discard billing amounts in other currencies.
+		if row.Currency != "USD" {
+			return billing.CostReport{}, fmt.Errorf("GCP billing requires USD currency, got %q", row.Currency)
 		}
 		service := row.Service
 		if service == "" {
 			service = query.Service
 		}
-		amountUSD := row.Amount
-		if report.Currency == "USD" {
-			report.TotalUSD += amountUSD
-		} else {
-			amountUSD = 0
-		}
+		report.TotalUSD += row.Amount
 		report.Periods = append(report.Periods, billing.CostPeriod{
 			Start:     query.Start.UTC(),
 			End:       query.End.UTC(),
 			Service:   service,
-			AmountUSD: amountUSD,
+			AmountUSD: row.Amount,
 			Unit:      report.Currency,
 			Estimated: false,
 		})
 	}
 
-	if report.Currency != "USD" {
-		report.TotalUSD = 0
-	}
 	return report, nil
 }
 
