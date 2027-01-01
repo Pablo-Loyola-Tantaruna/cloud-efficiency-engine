@@ -222,6 +222,15 @@ func (c *CostExplorerBillingClient) GetCost(
 			)
 	}
 
+	// Each additional Cost Explorer page is a separate metered request.
+	// Never present a partial response as the complete billing period.
+	if output == nil {
+		return billing.CostReport{}, fmt.Errorf("AWS Cost Explorer returned no response")
+	}
+	if aws.ToString(output.NextPageToken) != "" {
+		return billing.CostReport{}, fmt.Errorf("AWS Cost Explorer returned paginated results; complete billing totals are unavailable")
+	}
+
 	return mapCostExplorerResponse(
 		output,
 		start,
