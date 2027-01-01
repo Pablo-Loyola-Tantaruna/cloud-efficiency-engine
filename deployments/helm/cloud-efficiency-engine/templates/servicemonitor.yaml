@@ -20,12 +20,19 @@ spec:
   endpoints:
     - port: http
       path: /metrics
+      relabelings:
+        - targetLabel: cee_metrics_source
+          replacement: api
       interval: {{ .Values.monitoring.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.monitoring.serviceMonitor.scrapeTimeout }}
       scheme: http
 
     - port: http
       path: /metrics/finops
+      honorLabels: true
+      relabelings:
+        - targetLabel: cee_metrics_source
+          replacement: finops
       interval: {{ .Values.monitoring.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.monitoring.serviceMonitor.scrapeTimeout }}
       scheme: http

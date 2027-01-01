@@ -791,11 +791,20 @@ How much could be saved?
 
 ## 22. Verify FinOps metrics in Prometheus
 
+The bundled Prometheus and ServiceMonitor configurations add the bounded scrape
+label `cee_metrics_source`: `api` for `/metrics` (the last manual analysis)
+and `finops` for `/metrics/finops` (scheduled per-namespace results).
+The monetary gauge names are shared, so aggregate only scheduled results; never
+sum manual and scheduled snapshots. The FinOps ServiceMonitor preserves the
+exported workload namespace rather than replacing it with the service namespace.
+Custom scrapers must apply the same source label and preserve the workload
+namespace. An absent scheduled result is unavailable, not a manual fallback.
+
 ### Current cost
 
 ```promql
 sum(
-  cee_current_monthly_cost_usd
+  cee_current_monthly_cost_usd{cee_metrics_source="finops"}
 )
 ```
 
@@ -803,7 +812,7 @@ sum(
 
 ```promql
 sum(
-  cee_optimized_monthly_cost_usd
+  cee_optimized_monthly_cost_usd{cee_metrics_source="finops"}
 )
 ```
 
@@ -811,7 +820,7 @@ sum(
 
 ```promql
 sum(
-  cee_potential_savings_usd
+  cee_potential_savings_usd{cee_metrics_source="finops"}
 )
 ```
 
