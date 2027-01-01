@@ -2,6 +2,9 @@ package azure
 
 import (
 	"context"
+	"math"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -195,4 +198,81 @@ func TestAzureFloat64_ShouldConvertNumbers(t *testing.T) {
 			t.Fatalf("expected numeric value %T to convert", value)
 		}
 	}
+}
+
+func TestBillingSourceRejectsIncompleteAzureResponses(t *testing.T) {
+	cols := func(names ...string) []*armcostmanagement.QueryColumn {
+		result := make([]*armcostmanagement.QueryColumn, 0, len(names))
+		for _, name := range names {
+			result = append(result, &armcostmanagement.QueryColumn{Name: to.Ptr(name)})
+		}
+		return result
+	}
+	standard := cols("totalCost", "Currency")
+	cases := []struct {
+		name    string
+		columns []*armcostmanagement.QueryColumn
+		rows    [][]any
+		next    *string
+		want    string
+	}{
+		{"pagination", standard, [][]any{{12.5, "USD"}}, to.Ptr("https://example.invalid/next"), "paginated"},
+		{"pagination no rows", nil, nil, to.Ptr("https://example.invalid/next"), "paginated"},
+		{"missing cost", cols("Currency"), [][]any{{"USD"}}, nil, "cost and currency"},
+		{"missing currency", cols("totalCost"), [][]any{{12.5}}, nil, "cost and currency"},
+		{"duplicate cost", cols("totalCost", "PreTaxCost", "Currency"), [][]any{{12.5, 12.5, "USD"}}, nil, "ambiguous cost"},
+		{"duplicate currency", cols("totalCost", "Currency", "currency"), [][]any{{12.5, "USD", "USD"}}, nil, "ambiguous currency"},
+		{"truncated second row", standard, [][]any{{12.5, "USD"}, {7.5}}, nil, "incomplete billing row"},
+		{"invalid amount", standard, [][]any{{12.5, "USD"}, {"bad", "USD"}}, nil, "finite and numeric"},
+		{"nonfinite amount", standard, [][]any{{math.NaN(), "USD"}}, nil, "finite and numeric"},
+		{"infinite amount", standard, [][]any{{math.Inf(1), "USD"}}, nil, "finite and numeric"},
+		{"overflow sum", standard, [][]any{{math.MaxFloat64, "USD"}, {math.MaxFloat64, "USD"}}, nil, "total must be finite"},
+		{"missing currency value", standard, [][]any{{12.5, nil}}, nil, "valid currency code"},
+		{"blank currency value", standard, [][]any{{12.5, ""}}, nil, "valid currency code"},
+		{"invalid currency code", standard, [][]any{{12.5, "USD "}}, nil, "valid currency code"},
+		{"nonstring currency", standard, [][]any{{12.5, 123}}, nil, "valid currency code"},
+		{"mixed currencies", standard, [][]any{{12.5, "USD"}, {7.5, "EUR"}}, nil, "mixed billing currencies"},
+		{"reverse mixed currencies", standard, [][]any{{12.5, "EUR"}, {7.5, "USD"}}, nil, "mixed billing currencies"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			props := &armcostmanagement.QueryProperties{Columns: tc.columns, Rows: tc.rows, NextLink: tc.next}
+			report, err := queryAzureBillingFixture(t, props)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !reflect.DeepEqual(report, billing.CostReport{}) {
+				t.Fatalf("expected no report and %q, got %#v / %v", tc.want, report, err)
+			}
+		})
+	}
+}
+func TestBillingSourceCompleteAzureControls(t *testing.T) {
+	columns := []*armcostmanagement.QueryColumn{{Name: to.Ptr("Currency")}, {Name: to.Ptr("PreTaxCost")}}
+	for _, tc := range []struct {
+		name    string
+		props   *armcostmanagement.QueryProperties
+		amount  float64
+		periods int
+	}{
+		{"no content", nil, 0, 0},
+		{"empty without columns", &armcostmanagement.QueryProperties{}, 0, 0},
+		{"complete empty response", &armcostmanagement.QueryProperties{Columns: columns}, 0, 1},
+		{"known zero", &armcostmanagement.QueryProperties{Columns: columns, Rows: [][]any{{"USD", 0.0}}}, 0, 1},
+		{"signed adjustment", &armcostmanagement.QueryProperties{Columns: columns, Rows: [][]any{{"USD", 100.25}, {"USD", -25.75}}, NextLink: to.Ptr("")}, 74.50, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report, err := queryAzureBillingFixture(t, tc.props)
+			if err != nil || report.TotalUSD != tc.amount || len(report.Periods) != tc.periods || report.Currency != "USD" || report.Provider != domain.CloudProviderAzure {
+				t.Fatalf("unexpected complete report %#v, %v", report, err)
+			}
+		})
+	}
+}
+func queryAzureBillingFixture(t *testing.T, props *armcostmanagement.QueryProperties) (billing.CostReport, error) {
+	t.Helper()
+	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	mock := &billingQueryMock{response: armcostmanagement.QueryClientUsageResponse{QueryResult: armcostmanagement.QueryResult{Properties: props}}}
+	report, err := NewBillingSource(mock).GetCostWithContext(context.Background(), domain.AnalysisContext{Provider: domain.CloudProviderAzure, AccountID: "synthetic-subscription"}, billing.CostQuery{Start: start, End: start.Add(24 * time.Hour), Service: "synthetic-service"})
+	if mock.calls != 1 || mock.scope != "subscriptions/synthetic-subscription" {
+		t.Fatalf("unexpected query: count=%d scope=%q", mock.calls, mock.scope)
+	}
+	return report, err
 }
