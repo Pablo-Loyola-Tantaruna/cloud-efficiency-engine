@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,4 +105,45 @@ func TestAPIAnalyzeDoesNotRightSizeClusterFromOneNamespace(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAPIAnalyzeRejectsAttributionOutsideObservedCapacity(t *testing.T) {
+	scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "test", ClusterName: "synthetic-cluster"}
+	registry := providerregistry.NewRegistry()
+	const gib = 1024 * 1024 * 1024
+	workloads := []domain.WorkloadMetrics{{Namespace: "demo", Name: "api", Replicas: 1, CPURequestMillicores: 5000, MemoryRequestBytes: 10 * gib}, {Namespace: "demo", Name: "worker", Replicas: 1, CPURequestMillicores: 5000, MemoryRequestBytes: 10 * gib}}
+	registry.RegisterMetricsProvider(scope.Provider, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
+		return providers.NewMockProvider(workloads), nil, nil
+	})
+	registry.RegisterPricingProvider(scope.Provider, func(domain.AnalysisContext) (pricing.Provider, error) {
+		return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: .04, MemoryPerGBHour: .005}), nil
+	})
+	registry.RegisterBillingProvider(scope.Provider, func(domain.AnalysisContext) (billing.Provider, error) { return periodBillingMock{}, nil })
+	registry.RegisterCapacityProvider(scope.Provider, func(domain.AnalysisContext) (capacity.Provider, error) { return namespacedCapacityFixture{}, nil })
+	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
+	t.Run("engine", func(t *testing.T) {
+		end := time.Now().UTC()
+		report, err := engine.Analyze(context.Background(), analysis.AnalysisOptions{Namespace: "demo", Context: scope, Start: end.Add(-24 * time.Hour), End: end, Step: 5 * time.Minute})
+		if err == nil || !strings.Contains(err.Error(), "requests exceed cluster capacity") || report != nil {
+			if report != nil && report.Attribution != nil {
+				t.Errorf("unexpected allocated amount: %f of %f", report.Attribution.AllocatedCostUSD, report.Attribution.Cluster.MonthlyCostUSD)
+			}
+			t.Fatalf("expected explicit attribution error without partial report; got error %v", err)
+		}
+	})
+	t.Run("HTTP", func(t *testing.T) {
+		router := NewRouter(NewHandlerWithContext(engine, nil, scope), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(`{"namespace":"demo"}`)))
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("expected HTTP 500, got %d", w.Code)
+		}
+		var response ErrorResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Code != ErrCodeAnalysisFailed {
+			t.Fatalf("expected analysis error, got %s / %v", w.Body.String(), err)
+		}
+		if strings.Contains(w.Body.String(), `"attribution"`) || strings.Contains(w.Body.String(), `"topRecommendations"`) {
+			t.Fatalf("partial report exposed: %s", w.Body.String())
+		}
+	})
 }
