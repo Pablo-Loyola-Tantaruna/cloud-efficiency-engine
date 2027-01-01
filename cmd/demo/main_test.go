@@ -82,7 +82,7 @@ func TestDemoMetrics(t *testing.T) {
 }
 
 func TestInvalidPrometheusHistoryPreservesOtherResource(t *testing.T) {
-	for _, invalid := range []string{"NaN", "+Inf", "-Inf"} {
+	for _, invalid := range []string{"NaN", "+Inf", "-Inf", "duplicate timestamp", "repeated timestamp"} {
 		t.Run(invalid, func(t *testing.T) {
 			report := analyzeDemoFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/api/v1/query_range" || !strings.Contains(r.URL.Query().Get("query"), "cpu_usage") {
@@ -99,12 +99,22 @@ func TestInvalidPrometheusHistoryPreservesOtherResource(t *testing.T) {
 					return
 				}
 				series := response["data"].(map[string]any)["result"].([]any)[0].(map[string]any)["values"].([]any)
-				series[0].([]any)[1] = invalid
+				switch invalid {
+				case "duplicate timestamp":
+					// Even a non-adjacent duplicate must not inflate the sample count.
+					series[len(series)-1].([]any)[0] = series[0].([]any)[0]
+				case "repeated timestamp":
+					for _, sample := range series {
+						sample.([]any)[0] = series[0].([]any)[0]
+					}
+				default:
+					series[0].([]any)[1] = invalid
+				}
 				_ = json.NewEncoder(w).Encode(response)
 			}))
 			workload := report.Workloads[0]
 			if workload.History == nil || len(workload.History.CPUUsageMillicores) != 0 || len(workload.History.MemoryUsageBytes) != 577 {
-				t.Fatal("invalid CPU history should be unavailable without dropping valid memory history")
+				t.Fatalf("invalid CPU history should be unavailable without dropping valid memory history: summary=%+v", report.Summary)
 			}
 			foundCPU, foundMemory := false, false
 			for _, rec := range workload.Recommendations {
@@ -119,7 +129,7 @@ func TestInvalidPrometheusHistoryPreservesOtherResource(t *testing.T) {
 				t.Errorf("invalid CPU or valid memory mishandled: %+v", workload.Recommendations)
 			}
 			// Only history-backed memory savings affect the optimized scenario.
-			if report.Summary.CurrentMonthlyCostUSD != 109.50 || report.Summary.PotentialSavingsUSD <= 0 || report.Summary.PotentialSavingsUSD > 4*0.005*730 {
+			if report.Summary.CurrentMonthlyCostUSD != 109.50 || report.Summary.PotentialSavingsUSD != 13.23 || report.Summary.OptimizedMonthlyCostUSD != 96.27 {
 				t.Errorf("unexpected memory-only potential savings: %+v", report.Summary)
 			}
 		})

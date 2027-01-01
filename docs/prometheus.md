@@ -37,3 +37,12 @@ must be whole nonnegative numbers representable as a Go `int`. Invalid
 measurements cause the analysis to fail, rather than publishing a negative
 or wrapped resource quantity and a misleading cost estimate. Zero is still
 valid; the separate historical decision and data confidence rules are unchanged.
+
+### Historical observation timestamps
+
+A historical resource series must contain at most one observation per source
+timestamp, even when repeated observations are not adjacent. A repeated
+timestamp cannot supply independent evidence for the confidence threshold.
+As with nonfinite readings, CEE excludes the entire affected resource series
+rather than selecting a duplicate by response order or counting it again.
+Valid history for another resource of the same workload remains available.
