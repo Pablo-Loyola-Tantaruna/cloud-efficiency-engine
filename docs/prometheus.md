@@ -11,6 +11,14 @@ observed pods for each workload. `cee_workload_replicas` reports desired
 deployment replicas separately; replica counts may differ from observed pods
 during rolling updates and scale-down.
 
+The bundled Pod → ReplicaSet → Deployment mapping requires controller ownership
+at both links (`owner_is_controller="true"` from kube-state-metrics).
+Non-controller references and missing controller labels do not establish
+workload attribution. Preserve that label in custom metric relabeling. The
+bundled rules cover Deployments; StatefulSets and DaemonSets are not included
+in these aggregates. Do not interpret them as complete inventory across all
+workload kinds.
+
 Prometheus-backed workload metrics and their resource recommendations expose
 `resourceMetricsAreTotals: true`. Cost estimates use these totals once, with no
 additional replica multiplier. Other providers supplying per-replica values
