@@ -87,6 +87,14 @@ issuing additional metered requests. An empty, complete response is distinct
 from an incomplete response. See
 [GetCostAndUsage](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html)
 and [Cost Explorer pricing](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/).
+Cost Explorer amounts used in the report must contain finite numeric `AmortizedCost`
+values and explicit USD units. Missing, malformed, non-finite, or non-USD rows
+fail the entire billing response instead of yielding zero or partial USD costs.
+Signed adjustments and explicit zero amounts are preserved; the analysis still
+rejects negative net totals before monthlyization. If a time period contains
+only a total, CEE records it without inventing a service name; a grouped total
+is not counted again. Empty, complete results remain valid. See
+[MetricValue](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_MetricValue.html).
 
 When CLOUD_ACCOUNT_ID is explicitly configured for AWS, Cost Explorer filters
 by the linked account ID, intersecting any requested service filter. An empty
