@@ -11,6 +11,14 @@ func mergeHistoricalMetrics(
 	memoryResults []prometheusRangeResult,
 ) ([]domain.WorkloadHistory, error) {
 
+	labels := func(row prometheusRangeResult) map[string]string { return row.Metric }
+	if err := requireUniqueWorkloadSeries("CPU history", cpuResults, labels); err != nil {
+		return nil, err
+	}
+	if err := requireUniqueWorkloadSeries("memory history", memoryResults, labels); err != nil {
+		return nil, err
+	}
+
 	type workloadData struct {
 		history domain.WorkloadHistory
 	}

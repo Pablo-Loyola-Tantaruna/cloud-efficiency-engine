@@ -17,7 +17,38 @@ type workloadMergeData struct {
 	workloadTypeAmbiguous bool
 }
 
+// Each workload recording rule is already aggregated by namespace and workload.
+// Extra labels can identify overlapping sources; neither summing nor choosing
+// the last series is defensible without knowing how those sources overlap.
+func requireUniqueWorkloadSeries[T any](metric string, rows []T, labels func(T) map[string]string) error {
+	seen := make(map[[2]string]struct{}, len(rows))
+	for _, row := range rows {
+		m := labels(row)
+		key := [2]string{m["namespace"], m["workload"]}
+		if _, exists := seen[key]; exists {
+			return fmt.Errorf("multiple %s series for workload %q/%q", metric, key[0], key[1])
+		}
+		seen[key] = struct{}{}
+	}
+	return nil
+}
+
 func mergeMetrics(cpuRequests []prometheusResult, cpuUsage []prometheusResult, memoryRequests []prometheusResult, memoryUsage []prometheusResult, replicas []prometheusResult) ([]domain.WorkloadMetrics, error) {
+	for _, input := range []struct {
+		name string
+		rows []prometheusResult
+	}{
+		{"CPU request", cpuRequests},
+		{"CPU usage", cpuUsage},
+		{"memory request", memoryRequests},
+		{"memory usage", memoryUsage},
+		{"replicas", replicas},
+	} {
+		if err := requireUniqueWorkloadSeries(input.name, input.rows, func(row prometheusResult) map[string]string { return row.Metric }); err != nil {
+			return nil, err
+		}
+	}
+
 	workloads := make(map[string]*workloadMergeData)
 
 	getWorkload := func(metric map[string]string) *workloadMergeData {

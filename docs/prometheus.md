@@ -17,3 +17,13 @@ additional replica multiplier. Other providers supplying per-replica values
 retain the existing multiplier. A workload-total recommendation can inform
 cost/capacity review, but cannot be turned directly into a single-container
 resource action; that requires verified container-level values.
+
+### Duplicate workload series
+
+Each workload recording rule must return at most one series for a given
+`(namespace, workload)`. If multiple series share that identity within one
+instant metric or one historical metric, CEE rejects the analysis rather than
+choosing a value by response order or assuming the series can be summed.
+Ensure that the queried endpoint supplies a deduplicated, workload-level
+aggregate (including when querying overlapping Prometheus sources). Matching
+identities across different metrics are expected and are merged normally.
