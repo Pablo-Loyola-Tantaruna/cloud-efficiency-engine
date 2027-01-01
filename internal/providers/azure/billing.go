@@ -102,7 +102,7 @@ func (s *BillingSource) GetCostWithContext(
 		return billing.CostReport{}, fmt.Errorf("query Azure Cost Management usage: %w", err)
 	}
 
-	return mapAzureCostManagementResponse(response, query.Start.UTC(), query.End.UTC(), query.Service), nil
+	return mapAzureCostManagementResponse(response, query.Start.UTC(), query.End.UTC(), query.Service)
 }
 
 func mapAzureCostManagementResponse(
@@ -110,78 +110,135 @@ func mapAzureCostManagementResponse(
 	start time.Time,
 	end time.Time,
 	service string,
-) billing.CostReport {
+) (billing.CostReport, error) {
 	report := billing.CostReport{
-		Provider:  domain.CloudProviderAzure,
-		Start:     start,
-		End:       end,
-		Currency:  azureBillingCurrency,
-		Periods:   []billing.CostPeriod{},
-		Estimated: false,
+		Provider: domain.CloudProviderAzure, Start: start, End: end, Currency: azureBillingCurrency,
+		Periods: []billing.CostPeriod{}, Estimated: false,
 	}
-
 	properties := response.QueryResult.Properties
-	if properties == nil || properties.Columns == nil {
-		return report
+	// The SDK also represents an HTTP 204 response as nil properties.
+	if properties == nil {
+		return report, nil
 	}
+	// Do not report a partial page as a complete billing period or issue an additional request.
+	if properties.NextLink != nil && *properties.NextLink != "" {
+		return billing.CostReport{}, fmt.Errorf("Azure Cost Management returned paginated results; complete billing totals are unavailable")
+	}
+	if len(properties.Rows) == 0 {
+		// Retain the existing zero-period shape when the response identifies its cost column.
+		if hasAzureCostColumn(properties.Columns) {
+			appendAzureBillingPeriod(&report, service)
+		}
+		return report, nil
+	}
+	costIndex, currencyIndex, err := azureBillingColumnIndexes(properties.Columns)
+	if err != nil {
+		return billing.CostReport{}, err
+	}
+	total, currency, err := sumAzureBillingRows(properties.Rows, costIndex, currencyIndex)
+	if err != nil {
+		return billing.CostReport{}, err
+	}
+	report.Currency = currency
+	// Retain the explicit non-USD marker for the billing engine; do not perform currency conversion.
+	if currency != azureBillingCurrency {
+		return report, nil
+	}
+	report.TotalUSD = total
+	appendAzureBillingPeriod(&report, service)
+	return report, nil
+}
 
-	costIndex := -1
-	currencyIndex := -1
-	for index, column := range properties.Columns {
+func appendAzureBillingPeriod(report *billing.CostReport, service string) {
+	report.Periods = append(report.Periods, billing.CostPeriod{
+		Start: report.Start, End: report.End, Service: service,
+		AmountUSD: report.TotalUSD, Unit: azureBillingCurrency, Estimated: report.Estimated,
+	})
+}
+
+func hasAzureCostColumn(columns []*armcostmanagement.QueryColumn) bool {
+	for _, column := range columns {
+		if column != nil && column.Name != nil && isAzureCostColumn(*column.Name) {
+			return true
+		}
+	}
+	return false
+}
+
+func isAzureCostColumn(name string) bool {
+	return strings.EqualFold(name, azureCostMetric) || strings.EqualFold(name, "totalCost")
+}
+
+func azureBillingColumnIndexes(columns []*armcostmanagement.QueryColumn) (int, int, error) {
+	costIndex, currencyIndex := -1, -1
+	for index, column := range columns {
 		if column == nil || column.Name == nil {
 			continue
 		}
-		switch strings.ToLower(*column.Name) {
-		case strings.ToLower(azureCostMetric), "totalcost":
+		switch {
+		case isAzureCostColumn(*column.Name):
+			if costIndex >= 0 {
+				return -1, -1, fmt.Errorf("Azure Cost Management returned ambiguous cost columns")
+			}
 			costIndex = index
-		case "currency":
+		case strings.EqualFold(*column.Name, "currency"):
+			if currencyIndex >= 0 {
+				return -1, -1, fmt.Errorf("Azure Cost Management returned ambiguous currency columns")
+			}
 			currencyIndex = index
 		}
 	}
-
-	if costIndex < 0 {
-		return report
+	if costIndex < 0 || currencyIndex < 0 {
+		return -1, -1, fmt.Errorf("Azure Cost Management billing rows require cost and currency columns")
 	}
+	return costIndex, currencyIndex, nil
+}
 
-	for _, row := range properties.Rows {
-		if costIndex >= len(row) {
-			continue
+func sumAzureBillingRows(rows [][]any, costIndex, currencyIndex int) (float64, string, error) {
+	var total float64
+	var currency string
+	for _, row := range rows {
+		amount, rowCurrency, err := readAzureBillingRow(row, costIndex, currencyIndex)
+		if err != nil {
+			return 0, "", err
 		}
-
-		amount, ok := azureFloat64(row[costIndex])
-		if !ok || math.IsNaN(amount) || math.IsInf(amount, 0) {
-			continue
+		if currency != "" && currency != rowCurrency {
+			return 0, "", fmt.Errorf("Azure Cost Management returned mixed billing currencies")
 		}
-
-		report.TotalUSD += amount
-
-		currency := azureBillingCurrency
-		if currencyIndex >= 0 && currencyIndex < len(row) {
-			if value, ok := row[currencyIndex].(string); ok && value != "" {
-				currency = value
-			}
-		}
-
-		if report.Currency == azureBillingCurrency && currency != azureBillingCurrency {
-			report.Currency = currency
+		currency = rowCurrency
+		total += amount
+		if math.IsNaN(total) || math.IsInf(total, 0) {
+			return 0, "", fmt.Errorf("Azure Cost Management total must be finite")
 		}
 	}
+	return total, currency, nil
+}
 
-	if report.Currency != azureBillingCurrency {
-		report.TotalUSD = 0
-		return report
+func readAzureBillingRow(row []any, costIndex, currencyIndex int) (float64, string, error) {
+	if costIndex >= len(row) || currencyIndex >= len(row) {
+		return 0, "", fmt.Errorf("Azure Cost Management returned incomplete billing row")
 	}
+	amount, ok := azureFloat64(row[costIndex])
+	if !ok || math.IsNaN(amount) || math.IsInf(amount, 0) {
+		return 0, "", fmt.Errorf("Azure Cost Management billing amount must be finite and numeric")
+	}
+	currency, ok := row[currencyIndex].(string)
+	if !ok || !isAzureCurrencyCode(currency) {
+		return 0, "", fmt.Errorf("Azure Cost Management billing row requires a valid currency code")
+	}
+	return amount, currency, nil
+}
 
-	report.Periods = append(report.Periods, billing.CostPeriod{
-		Start:     start,
-		End:       end,
-		Service:   service,
-		AmountUSD: report.TotalUSD,
-		Unit:      azureBillingCurrency,
-		Estimated: report.Estimated,
-	})
-
-	return report
+func isAzureCurrencyCode(code string) bool {
+	if len(code) != 3 {
+		return false
+	}
+	for i := 0; i < len(code); i++ {
+		if code[i] < 'A' || code[i] > 'Z' {
+			return false
+		}
+	}
+	return true
 }
 
 func azureFloat64(value any) (float64, bool) {

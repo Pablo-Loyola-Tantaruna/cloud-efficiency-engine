@@ -77,6 +77,14 @@ from an incomplete response. See
 [GetCostAndUsage](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html)
 and [Cost Explorer pricing](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/).
 
+Azure Cost Management billing rejects paginated responses without requesting
+additional pages. Nonempty billing rows must have an unambiguous cost column,
+an explicit consistent currency code, and a finite numeric amount. Truncated
+or invalid rows never produce a partial total; a consistent non-USD result
+retains its currency marker without conversion. Empty complete responses,
+including HTTP 204, remain valid zero reports. See
+[Azure Cost Management Query Usage](https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage?view=rest-cost-management-2025-03-01).
+
 GCP BigQuery billing uses a single parameterized query grouped by the export's
 currency and service description. Each period retains the service's actual
 exported cost; a missing description is left unknown unless a service was
