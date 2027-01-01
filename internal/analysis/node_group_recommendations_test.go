@@ -12,11 +12,12 @@ func TestBuildTopRecommendations_ShouldIncludeNodeGroupRightsizing(t *testing.T)
 	workloads := []WorkloadAnalysis{
 		{
 			Workload: domain.WorkloadMetrics{
-				Namespace:            "payments",
-				Name:                 "api",
-				CPURequestMillicores: 500,
-				MemoryRequestBytes:   1024 * 1024 * 1024,
-				NodeGroup:            "general",
+				Namespace:                "payments",
+				Name:                     "api",
+				ResourceMetricsAreTotals: true,
+				CPURequestMillicores:     500,
+				MemoryRequestBytes:       1024 * 1024 * 1024,
+				NodeGroup:                "general",
 			},
 			Recommendations: nil,
 		},

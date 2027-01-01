@@ -164,7 +164,7 @@ func (a *CostAttributor) Attribute(
 		}
 
 	for _, workload := range workloads {
-		cpuRequest, memoryRequest, err := totalAttributionRequests(workload)
+		cpuRequest, memoryRequest, err := TotalWorkloadRequests(workload)
 		if err != nil {
 			return AttributionReport{}, err
 		}
@@ -249,9 +249,9 @@ func (a *CostAttributor) Attribute(
 	return report, nil
 }
 
-// Match the cost calculator's per-replica versus observed-total contract.
+// TotalWorkloadRequests matches the cost calculator's per-replica versus observed-total contract.
 // A per-replica request with zero replicas consumes no cluster capacity.
-func totalAttributionRequests(workload domain.WorkloadMetrics) (int64, int64, error) {
+func TotalWorkloadRequests(workload domain.WorkloadMetrics) (int64, int64, error) {
 	multiplier := int64(resourceQuantityMultiplier(workload))
 	if multiplier < 0 {
 		return 0, 0, fmt.Errorf("workload %q replica count must not be negative", workloadKey(workload))

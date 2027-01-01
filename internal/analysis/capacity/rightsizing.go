@@ -85,6 +85,19 @@ type WorkloadAnalysisView struct {
 	Recommendations             []domain.Recommendation
 }
 
+// NewEffectiveDemandView chooses trusted resource suggestions in their source
+// units and converts effective demand into workload totals. Capacity builders
+// also accept already-aggregated views from callers that have no replica data.
+func NewEffectiveDemandView(workload domain.WorkloadMetrics, recommendations []domain.Recommendation) (WorkloadAnalysisView, error) {
+	raw := WorkloadAnalysisView{CurrentCPURequestMillicores: workload.CPURequestMillicores, CurrentMemoryRequestBytes: workload.MemoryRequestBytes, Recommendations: recommendations}
+	workload.CPURequestMillicores, workload.MemoryRequestBytes = effectiveRequests(raw)
+	cpu, memory, err := cost.TotalWorkloadRequests(workload)
+	if err != nil {
+		return WorkloadAnalysisView{}, err
+	}
+	return WorkloadAnalysisView{CurrentCPURequestMillicores: cpu, CurrentMemoryRequestBytes: memory}, nil
+}
+
 func effectiveRequests(workload WorkloadAnalysisView) (int64, int64) {
 	cpu := workload.CurrentCPURequestMillicores
 	memory := workload.CurrentMemoryRequestBytes
