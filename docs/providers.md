@@ -75,6 +75,12 @@ or resource coverage as well as differences in modeled prices. Inspect
 Invalid billing periods, unsupported currency, or non-finite/negative cost
 evidence fail analysis rather than producing a misleading variance.
 
+For node-group rightsizing estimates, a group's positive monthly price takes
+precedence over its hourly per-node price. Only when neither price is available
+does the report allocate a proportional share of the cluster cost by node count.
+That fallback is labeled estimated, never actual or provider-priced. The
+group's original pricing evidence remains unchanged in the attribution report.
+
 AWS Cost Explorer is queried by UTC date, with inclusive start and exclusive
 end ([AWS DateInterval](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_DateInterval.html)).
 Its report records the actual selected dates at UTC midnight, including the

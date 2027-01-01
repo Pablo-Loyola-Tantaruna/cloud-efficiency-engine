@@ -135,3 +135,46 @@ func TestAnalysisReportDoesNotDiscardWorkloadsInSameNodeGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalysisReportPreservesDirectNodeGroupPrices(t *testing.T) {
+	const gib = 1024 * 1024 * 1024
+	cases := []struct {
+		name            string
+		monthly, hourly float64
+		source          cost.PricingSource
+		want            float64
+		confidence      domain.Confidence
+		savingsSource   domain.SavingsSource
+	}{
+		{"hourly provider price", 0, .10, cost.PricingSourceProviderPriced, 219, domain.ConfidenceHigh, domain.SavingsSourceProviderPriced},
+		{"hourly with unspecified source", 0, .10, "", 219, domain.ConfidenceHigh, domain.SavingsSourceProviderPriced},
+		{"monthly takes precedence", 320, .10, cost.PricingSourceProviderPriced, 240, domain.ConfidenceHigh, domain.SavingsSourceProviderPriced},
+		{"proportional cluster estimate", 0, 0, "", 300, domain.ConfidenceMedium, domain.SavingsSourceEstimated},
+		{"estimate must not retain actual marker", 0, 0, cost.PricingSourceActual, 300, domain.ConfidenceMedium, domain.SavingsSourceEstimated},
+		{"estimate must not retain provider marker", 0, 0, cost.PricingSourceProviderPriced, 300, domain.ConfidenceMedium, domain.SavingsSourceEstimated},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			group := cost.NodeGroupCapacity{Name: "general", NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: tc.monthly, HourlyCostUSD: tc.hourly, PricingSource: tc.source}
+			source := AnalysisReport{Context: domain.AnalysisContext{ClusterName: "cluster"}, Workloads: []WorkloadAnalysis{{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "api", NodeGroup: group.Name, ResourceMetricsAreTotals: true, CPURequestMillicores: 1500, MemoryRequestBytes: 3 * gib}}}, Attribution: &cost.AttributionReport{Cluster: cost.ClusterCapacity{NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: 400, NodeGroups: []cost.NodeGroupCapacity{group}}}}
+			payload, err := json.Marshal(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var report AnalysisReport
+			if err := json.Unmarshal(payload, &report); err != nil {
+				t.Fatal(err)
+			}
+			if len(report.TopRecommendations) != 1 {
+				t.Fatalf("expected one node group recommendation, got %+v", report.TopRecommendations)
+			}
+			got := report.TopRecommendations[0]
+			if got.Rule != "NODE_GROUP_RIGHTSIZING" || got.CurrentNodeCount != 4 || got.SuggestedNodeCount != 1 || got.MonthlySavingsUSD != tc.want || got.AnnualizedSavingsUSD != tc.want*12 || got.Confidence != tc.confidence || got.SavingsSource != tc.savingsSource || !got.Actionable {
+				t.Fatalf("unexpected group savings: %+v", got)
+			}
+			if report.Attribution == nil || len(report.Attribution.Cluster.NodeGroups) != 1 || report.Attribution.Cluster.NodeGroups[0] != group || source.Attribution.Cluster.NodeGroups[0] != group {
+				t.Fatal("capacity pricing evidence must remain unmodified")
+			}
+		})
+	}
+}

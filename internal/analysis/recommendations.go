@@ -52,9 +52,10 @@ func buildTopRecommendations(
 			}
 
 			for _, group := range attribution.Cluster.NodeGroups {
-				if group.MonthlyCostUSD <= 0 && totalNodes > 0 && attribution.Cluster.MonthlyCostUSD > 0 {
+				if group.MonthlyCostUSD <= 0 && group.HourlyCostUSD <= 0 && totalNodes > 0 && attribution.Cluster.MonthlyCostUSD > 0 {
 					group.MonthlyCostUSD = attribution.Cluster.MonthlyCostUSD *
 						float64(group.NodeCount) / float64(totalNodes)
+					group.PricingSource = cost.PricingSourceEstimated
 				}
 				groups = append(groups, group)
 			}
