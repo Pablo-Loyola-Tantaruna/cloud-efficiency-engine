@@ -99,8 +99,8 @@ func TestBuildNodeGroupRightsizingRecommendations_ShouldUseProviderHourlyPricing
 	}
 
 	recommendation := result[0]
-	if recommendation.MonthlySavingsUSD <= 0 {
-		t.Fatal("expected savings from provider hourly price")
+	if recommendation.MonthlySavingsUSD != 219 || recommendation.AnnualizedSavingsUSD != 2628 {
+		t.Fatalf("expected three nodes at USD 0.10/hour, got monthly %.2f and annual %.2f", recommendation.MonthlySavingsUSD, recommendation.AnnualizedSavingsUSD)
 	}
 	if recommendation.Confidence != domain.ConfidenceHigh {
 		t.Fatalf("expected high confidence, got %s", recommendation.Confidence)
