@@ -67,7 +67,7 @@ func (p *finopsBillingProvider) GetCost(
 	query billing.CostQuery,
 ) (billing.CostReport, error) {
 
-	return billing.CostReport{
+	return billing.CostReport{Scope: billing.ScopeCluster,
 		Provider: domain.CloudProviderAWS,
 		Start:    query.Start,
 		End:      query.End,

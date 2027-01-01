@@ -89,7 +89,7 @@ func TestBuildTopRecommendations_ShouldIgnoreNonActionable(t *testing.T) {
 }
 
 func TestBuildTopRecommendations_ShouldIncludeClusterRightsizing(t *testing.T) {
-	reportCost := &cost.AttributionReport{
+	reportCost := &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice,
 		Cluster: cost.ClusterCapacity{
 			NodeCount:             10,
 			CPUCapacityMillicores: 20000,

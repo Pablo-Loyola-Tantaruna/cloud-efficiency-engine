@@ -28,7 +28,7 @@ func buildTopRecommendations(
 	}
 
 	if attribution != nil {
-		recommendations = appendCapacityRecommendations(recommendations, workloads, clusterName, attribution.Cluster)
+		recommendations = appendCapacityRecommendations(recommendations, workloads, clusterName, clusterForRecommendations(attribution))
 	}
 
 	sortRecommendations(recommendations)
@@ -38,6 +38,14 @@ func buildTopRecommendations(
 	}
 
 	return recommendations
+}
+
+func clusterForRecommendations(attribution *cost.AttributionReport) cost.ClusterCapacity {
+	cluster := attribution.Cluster
+	if !attribution.HasKnownCostBasis() {
+		cluster.MonthlyCostUSD = 0
+	}
+	return cluster
 }
 
 func sortRecommendations(recommendations []domain.Recommendation) {

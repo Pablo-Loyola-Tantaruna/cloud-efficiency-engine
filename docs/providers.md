@@ -61,10 +61,10 @@ The provider-reported period total remains unchanged in `billing.totalUsd` and
 `summary.actualCloudCostUsd`. For comparison to the 730-hour workload cost
 model, `summary.monthlyizedCloudCostUsd` (when billing is available) extrapolates
 the total using `totalUsd × 730 / (billing.end - billing.start in hours)`.
-For unscoped workload inventories, `summary.costVarianceUsd` is the monthlyized
+For unscoped workload inventories with explicitly cluster-scoped billing, `summary.costVarianceUsd` is the monthlyized
 total minus the estimated monthly workload cost, rounded to cents. Billing
 providers do not receive a namespace filter; for a namespace-scoped analysis
-with billing, the variance is **null**, even when the numeric totals happen to
+with billing, or a wider/unknown billing scope, the variance is **null**, even when the numeric totals happen to
 coincide. The raw bill and monthlyized value remain available, but are not
 namespace-specific costs. When billing is unavailable, the monthlyized field
 is absent and the legacy zero variance is a placeholder, not measured
@@ -80,6 +80,22 @@ precedence over its hourly per-node price. Only when neither price is available
 does the report allocate a proportional share of the cluster cost by node count.
 That fallback is labeled estimated, never actual or provider-priced. The
 group's original pricing evidence remains unchanged in the attribution report.
+
+Billing query scope is reported separately as `billing.scope`: AWS credential-visible
+or linked account, Azure subscription (account), or GCP project. None of these
+prove that a bill describes one cluster. Absent or unrecognized scope is also
+unproven. Only an explicitly cluster-scoped bill can be used as the cluster
+monthly cost. Otherwise, CEE preserves an independent positive cluster price
+supplied by the capacity provider, if available. The attribution records
+`costBasis` as `CLUSTER_BILLING`, `CLUSTER_PRICE` (a separate cluster price,
+not a verified invoice), or `UNAVAILABLE`. When unavailable, numeric monetary
+allocations and cluster cost are zero placeholders, not measured zero costs.
+Physical allocations and capacity mismatch validation remain available.
+Neither a whole-cluster recommendation nor a proportional node-group savings
+estimate may use an unproven bill. Independently supplied node-group prices
+remain usable when the workload inventory is unscoped. Legacy JSON without
+comparable cost basis is rendered conservatively with the same rules. Raw
+billing totals and monthlyized billing remain available.
 
 AWS Cost Explorer is queried by UTC date, with inclusive start and exclusive
 end ([AWS DateInterval](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_DateInterval.html)).

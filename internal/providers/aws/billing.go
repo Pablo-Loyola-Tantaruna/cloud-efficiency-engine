@@ -220,7 +220,15 @@ func (c *CostExplorerBillingClient) GetCost(
 		return billing.CostReport{}, fmt.Errorf("AWS Cost Explorer returned paginated results; complete billing totals are unavailable")
 	}
 
-	return mapCostExplorerResponse(output, start, end)
+	report, err := mapCostExplorerResponse(output, start, end)
+	if err != nil {
+		return billing.CostReport{}, err
+	}
+	report.Scope = billing.ScopeCredentialVisible
+	if analysisContext.AccountID != "" {
+		report.Scope = billing.ScopeAccount
+	}
+	return report, nil
 }
 
 func awsBillingScopeFilter(accountID, service string) *types.Expression {

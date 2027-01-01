@@ -107,5 +107,5 @@ func capacityConfidenceReport(t *testing.T, cluster cost.ClusterCapacity, groups
 
 	cluster.NodeGroups = groups
 	return AnalysisReport{Context: domain.AnalysisContext{ClusterName: "synthetic-cluster"},
-		Workloads: []WorkloadAnalysis{workload}, Attribution: &cost.AttributionReport{Cluster: cluster}}
+		Workloads: []WorkloadAnalysis{workload}, Attribution: &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice, Cluster: cluster}}
 }

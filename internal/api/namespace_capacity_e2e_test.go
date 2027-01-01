@@ -166,3 +166,52 @@ func assertEngineCapacityMismatch(t *testing.T, engine AnalysisService, scope do
 		t.Fatalf("expected explicit attribution error without partial report; got error %v", err)
 	}
 }
+
+type accountPeriodBillingMock struct{}
+
+func (accountPeriodBillingMock) GetCost(ctx context.Context, query billing.CostQuery) (billing.CostReport, error) {
+	report, err := (periodBillingMock{}).GetCost(ctx, query)
+	report.Scope = billing.ScopeAccount
+	return report, err
+}
+
+func TestAPIAnalyzeDoesNotAllocateAccountBillToNamespace(t *testing.T) {
+	const gib = 1024 * 1024 * 1024
+	scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "test", ClusterName: "synthetic-cluster"}
+	registry := providerregistry.NewRegistry()
+	registry.RegisterMetricsProvider(scope.Provider, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
+		workloads := []domain.WorkloadMetrics{{Namespace: "demo", Name: "api", Replicas: 1, CPURequestMillicores: 2000, MemoryRequestBytes: 4 * gib}}
+		return providers.NewMockProvider(workloads), nil, nil
+	})
+	registry.RegisterPricingProvider(scope.Provider, func(domain.AnalysisContext) (pricing.Provider, error) {
+		return pricing.NewStaticProvider(pricing.ResourcePricing{CPUPerCoreHour: .04, MemoryPerGBHour: .005}), nil
+	})
+	registry.RegisterBillingProvider(scope.Provider, func(domain.AnalysisContext) (billing.Provider, error) { return accountPeriodBillingMock{}, nil })
+	registry.RegisterCapacityProvider(scope.Provider, func(domain.AnalysisContext) (capacity.Provider, error) { return namespacedCapacityFixture{}, nil })
+	engine := analysis.NewEngineWithRegistry(registry, nil, optimizer.DefaultOptimizationPolicy(), nil, cost.NewCalculator(730))
+	report := postDemoNamespaceAnalysis(t, engine, scope)
+	if report.Billing == nil || report.Billing.Scope != billing.ScopeAccount || report.Billing.TotalUSD != 24 ||
+		report.Summary.ActualCloudCostUSD != 24 || report.Summary.MonthlyizedCloudCostUSD == nil ||
+		*report.Summary.MonthlyizedCloudCostUSD != 730 || report.Summary.CostVarianceUSD != nil {
+		t.Fatalf("raw billing evidence must remain available and not be compared across scope: %+v", report)
+	}
+	assertUnavailableNamespaceAttribution(t, report)
+}
+
+func assertUnavailableNamespaceAttribution(t *testing.T, report analysis.AnalysisReport) {
+	t.Helper()
+	attribution := report.Attribution
+	if attribution == nil || attribution.CostBasis != cost.CostBasisUnavailable || attribution.Cluster.MonthlyCostUSD != 0 ||
+		attribution.AllocatedCostUSD != 0 || attribution.UnallocatedCostUSD != 0 || len(attribution.Workloads) != 1 {
+		t.Fatalf("namespace attribution must not inherit account-wide billing: %+v", attribution)
+	}
+	row := attribution.Workloads[0]
+	if row.CPUAllocationPercentage != 25 || row.MemoryAllocationPercentage != 25 || row.AllocatedCostUSD != 0 || row.MonthlyCostUSD != 0 {
+		t.Fatalf("physical allocation must remain available without assigning cost: %+v", row)
+	}
+	for _, rec := range report.TopRecommendations {
+		if rec.Rule == capacity.ClusterRightsizingRule || rec.Rule == capacity.NodeGroupRightsizingRule {
+			t.Fatal("namespace attribution must not authorize capacity savings")
+		}
+	}
+}

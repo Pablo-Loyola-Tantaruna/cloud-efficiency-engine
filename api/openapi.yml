@@ -270,6 +270,22 @@ components:
         summary:
           $ref: "#/components/schemas/AnalysisSummary"
 
+        billing:
+          type: object
+          description: Provider billing evidence for the actual reporting period.
+          properties:
+            scope:
+              type: string
+              enum: [CREDENTIAL_VISIBLE, ACCOUNT, PROJECT, CLUSTER]
+              description: Query scope, not an authorization boundary. Missing or unrecognized scope provides no cluster-cost evidence.
+        attribution:
+          type: object
+          description: Physical capacity allocation and monetary estimates when cluster cost is established.
+          properties:
+            costBasis:
+              type: string
+              enum: [UNAVAILABLE, CLUSTER_PRICE, CLUSTER_BILLING]
+              description: UNAVAILABLE means monetary fields are numeric placeholders, not measured zero costs; physical allocations remain available.
         namespaceBreakdown:
           type: array
           items:
@@ -352,7 +368,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: Monthlyized provider billing minus unscoped workload cost. Null for namespace-scoped reports with billing; legacy zero placeholder when billing is unavailable.
+          description: Monthlyized cluster-scoped provider billing minus unscoped workload cost. Null for namespace-scoped reports or wider/unknown billing scope; legacy zero placeholder when billing is unavailable.
 
     NamespaceCostBreakdown:
       type: object

@@ -664,7 +664,7 @@ type periodBillingMock struct{}
 
 func (periodBillingMock) GetCost(_ context.Context, _ billing.CostQuery) (billing.CostReport, error) {
 	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
-	return billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 24, Estimated: true}, nil
+	return billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 24, Estimated: true, Scope: billing.ScopeCluster}, nil
 }
 
 // The billing contract has no namespace filter. A matching monthly number is

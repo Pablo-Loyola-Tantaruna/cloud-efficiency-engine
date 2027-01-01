@@ -79,6 +79,9 @@ func TestBillingSource_ShouldMapCostManagementResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
+	if result.Scope != billing.ScopeAccount {
+		t.Fatalf("expected account billing scope, got %q", result.Scope)
+	}
 
 	if mock.calls != 1 {
 		t.Fatalf("expected one Usage call, got %d", mock.calls)

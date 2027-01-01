@@ -58,7 +58,7 @@ func (p *attributionBillingProviderMock) GetCost(
 	ctx context.Context,
 	query billing.CostQuery,
 ) (billing.CostReport, error) {
-	return billing.CostReport{
+	return billing.CostReport{Scope: billing.ScopeCluster,
 		Provider: domain.CloudProviderAWS,
 		Start:    query.Start,
 		End:      query.End,
@@ -123,7 +123,7 @@ func TestEngine_ShouldBuildCostAttribution(
 		Context: domain.AnalysisContext{
 			Provider: domain.CloudProviderAWS,
 		},
-		Billing: &billing.CostReport{
+		Billing: &billing.CostReport{Scope: billing.ScopeCluster,
 			Provider: domain.CloudProviderAWS,
 			Start:    start,
 			End:      end,

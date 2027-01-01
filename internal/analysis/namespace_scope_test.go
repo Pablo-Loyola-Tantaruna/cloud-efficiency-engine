@@ -28,7 +28,7 @@ func TestUnscopedReportRetainsCapacityRecommendations(t *testing.T) {
 			payload, err := json.Marshal(AnalysisReport{
 				Context:   domain.AnalysisContext{ClusterName: "cluster"},
 				Workloads: workloads,
-				Attribution: &cost.AttributionReport{Cluster: cost.ClusterCapacity{
+				Attribution: &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice, Cluster: cost.ClusterCapacity{
 					NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: 400, NodeGroups: tc.groups,
 				}},
 			})

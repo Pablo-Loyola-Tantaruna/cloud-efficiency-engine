@@ -14,7 +14,7 @@ import (
 func TestScopedReportAttributesPerReplicaRequests(t *testing.T) {
 	const gib int64 = 1024 * 1024 * 1024
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	bill := &billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(730 * time.Hour), Currency: "USD", TotalUSD: 400}
+	bill := &billing.CostReport{Scope: billing.ScopeCluster, Provider: domain.CloudProviderAWS, Start: start, End: start.Add(730 * time.Hour), Currency: "USD", TotalUSD: 400}
 	engine := &Engine{costAttributor: cost.NewCostAttributor()}
 	ctx := domain.AnalysisContext{Provider: domain.CloudProviderAWS}
 	for _, aggregated := range []bool{false, true} {
