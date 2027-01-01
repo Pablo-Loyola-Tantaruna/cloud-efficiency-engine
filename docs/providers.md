@@ -70,6 +70,12 @@ Its report records the actual selected dates at UTC midnight, including the
 existing single-day expansion when both input timestamps fall on the same day.
 Other providers retain their reported timestamps; no extra day is added during
 monthlyization. Billing query dates and raw provider totals are unchanged.
+Cost Explorer can paginate a result. CEE rejects paginated responses rather
+than reporting the first page as a complete billing total or automatically
+issuing additional metered requests. An empty, complete response is distinct
+from an incomplete response. See
+[GetCostAndUsage](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html)
+and [Cost Explorer pricing](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/).
 
 ## Manual analysis scope
 

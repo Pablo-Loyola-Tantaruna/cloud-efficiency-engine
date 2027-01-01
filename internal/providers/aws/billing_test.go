@@ -3,6 +3,9 @@ package aws
 import (
 	"cloud-efficiency-engine/internal/domain"
 	"context"
+	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 
 type costExplorerMock struct {
 	called bool
+	calls  int
 
 	input *costexplorer.GetCostAndUsageInput
 
@@ -30,6 +34,7 @@ func (m *costExplorerMock) GetCostAndUsage(
 ) (*costexplorer.GetCostAndUsageOutput, error) {
 
 	m.called = true
+	m.calls++
 
 	m.input = input
 
@@ -177,5 +182,64 @@ func TestCostExplorerBillingClient_ShouldValidateQuery(
 		t.Fatal(
 			"expected validation error",
 		)
+	}
+}
+
+func TestCostExplorerRejectsIncompleteBillingWithoutExtraRequests(t *testing.T) {
+	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	query := billing.CostQuery{Start: start, End: start.Add(24 * time.Hour)}
+	providerErr := errors.New("synthetic provider failure")
+	populated := func(token *string) *costexplorer.GetCostAndUsageOutput {
+		return &costexplorer.GetCostAndUsageOutput{
+			NextPageToken: token,
+			ResultsByTime: []types.ResultByTime{{
+				Estimated:  true,
+				TimePeriod: &types.DateInterval{Start: aws.String("2026-08-01"), End: aws.String("2026-08-02")},
+				Groups: []types.Group{{
+					Keys: []string{"EC2"},
+					Metrics: map[string]types.MetricValue{
+						"AmortizedCost": {Amount: aws.String("12.50"), Unit: aws.String("USD")},
+					},
+				}},
+			}},
+		}
+	}
+	for _, tc := range []struct {
+		name          string
+		output        *costexplorer.GetCostAndUsageOutput
+		providerErr   error
+		wantErr       string
+		wantAmount    float64
+		wantPeriods   int
+		wantEstimated bool
+	}{
+		{"paginated", populated(aws.String("next-page")), nil, "paginated results", 0, 0, false},
+		{"nil response", nil, nil, "no response", 0, 0, false},
+		{"provider error", nil, providerErr, "GetCostAndUsage", 0, 0, false},
+		{"nil token", populated(nil), nil, "", 12.50, 1, true},
+		{"empty token", populated(aws.String("")), nil, "", 12.50, 1, true},
+		{"valid empty report", &costexplorer.GetCostAndUsageOutput{}, nil, "", 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &costExplorerMock{output: tc.output, err: tc.providerErr}
+			report, err := NewCostExplorerBillingClient(mock).GetCost(context.Background(), domain.AnalysisContext{}, query)
+			if mock.calls != 1 || mock.input == nil || mock.input.NextPageToken != nil {
+				t.Fatalf("expected exactly one initial request, got %d, input %#v", mock.calls, mock.input)
+			}
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !reflect.DeepEqual(report, billing.CostReport{}) {
+					t.Fatalf("expected error and no report, got %#v %v", report, err)
+				}
+				if tc.providerErr != nil && !errors.Is(err, tc.providerErr) {
+					t.Fatalf("provider error lost: %v", err)
+				}
+				return
+			}
+			if err != nil || report.TotalUSD != tc.wantAmount || len(report.Periods) != tc.wantPeriods ||
+				report.Estimated != tc.wantEstimated || !report.Start.Equal(query.Start) ||
+				!report.End.Equal(query.End) || report.Currency != "USD" || report.Provider != domain.CloudProviderAWS {
+				t.Fatalf("unexpected complete report %#v: %v", report, err)
+			}
+		})
 	}
 }
