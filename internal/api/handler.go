@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"cloud-efficiency-engine/internal/analysis"
 	"cloud-efficiency-engine/internal/analysisconfig"
+	"cloud-efficiency-engine/internal/cost"
 	"cloud-efficiency-engine/internal/domain"
 )
 
@@ -166,7 +168,7 @@ func (h *Handler) Analyze(
 			w,
 			http.StatusInternalServerError,
 			ErrCodeAnalysisFailed,
-			"analysis failed",
+			analysisFailureMessage(err),
 			requestID,
 		)
 
@@ -247,4 +249,15 @@ func (h *Handler) Ready(
 			Status: "UP",
 		},
 	)
+}
+
+func analysisFailureMessage(err error) string {
+	switch {
+	case errors.Is(err, cost.ErrCPUCapacityMismatch):
+		return "observed CPU requests exceed cluster capacity; check pending or rollout workloads and capacity inventory before retrying"
+	case errors.Is(err, cost.ErrMemoryCapacityMismatch):
+		return "observed memory requests exceed cluster capacity; check pending or rollout workloads and capacity inventory before retrying"
+	default:
+		return "analysis failed"
+	}
 }

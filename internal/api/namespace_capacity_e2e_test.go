@@ -108,10 +108,20 @@ func TestAPIAnalyzeDoesNotRightSizeClusterFromOneNamespace(t *testing.T) {
 }
 
 func TestAPIAnalyzeRejectsAttributionOutsideObservedCapacity(t *testing.T) {
+	t.Run("CPU", func(t *testing.T) {
+		testAPICapacityMismatch(t, 5000, "CPU")
+	})
+	t.Run("memory", func(t *testing.T) {
+		testAPICapacityMismatch(t, 1000, "memory")
+	})
+}
+
+func testAPICapacityMismatch(t *testing.T, cpu int64, resource string) {
+	t.Helper()
 	scope := domain.AnalysisContext{Provider: domain.CloudProviderAWS, Environment: "test", ClusterName: "synthetic-cluster"}
 	registry := providerregistry.NewRegistry()
 	const gib = 1024 * 1024 * 1024
-	workloads := []domain.WorkloadMetrics{{Namespace: "demo", Name: "api", Replicas: 1, CPURequestMillicores: 5000, MemoryRequestBytes: 10 * gib}, {Namespace: "demo", Name: "worker", Replicas: 1, CPURequestMillicores: 5000, MemoryRequestBytes: 10 * gib}}
+	workloads := []domain.WorkloadMetrics{{Namespace: "demo", Name: "api", Replicas: 1, CPURequestMillicores: cpu, MemoryRequestBytes: 10 * gib}, {Namespace: "demo", Name: "worker", Replicas: 1, CPURequestMillicores: cpu, MemoryRequestBytes: 10 * gib}}
 	registry.RegisterMetricsProvider(scope.Provider, func(domain.AnalysisContext) (metrics.Provider, metrics.HistoricalProvider, error) {
 		return providers.NewMockProvider(workloads), nil, nil
 	})
@@ -124,7 +134,7 @@ func TestAPIAnalyzeRejectsAttributionOutsideObservedCapacity(t *testing.T) {
 	t.Run("engine", func(t *testing.T) {
 		end := time.Now().UTC()
 		report, err := engine.Analyze(context.Background(), analysis.AnalysisOptions{Namespace: "demo", Context: scope, Start: end.Add(-24 * time.Hour), End: end, Step: 5 * time.Minute})
-		if err == nil || !strings.Contains(err.Error(), "requests exceed cluster capacity") || report != nil {
+		if err == nil || !strings.Contains(err.Error(), resource+" requests exceed cluster capacity") || report != nil {
 			if report != nil && report.Attribution != nil {
 				t.Errorf("unexpected allocated amount: %f of %f", report.Attribution.AllocatedCostUSD, report.Attribution.Cluster.MonthlyCostUSD)
 			}
@@ -141,6 +151,10 @@ func TestAPIAnalyzeRejectsAttributionOutsideObservedCapacity(t *testing.T) {
 		var response ErrorResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Code != ErrCodeAnalysisFailed {
 			t.Fatalf("expected analysis error, got %s / %v", w.Body.String(), err)
+		}
+		want := "observed " + resource + " requests exceed cluster capacity; check pending or rollout workloads and capacity inventory before retrying"
+		if response.Message != want {
+			t.Errorf("expected safe diagnostic %q, got %q", want, response.Message)
 		}
 		if strings.Contains(w.Body.String(), `"attribution"`) || strings.Contains(w.Body.String(), `"topRecommendations"`) {
 			t.Fatalf("partial report exposed: %s", w.Body.String())
