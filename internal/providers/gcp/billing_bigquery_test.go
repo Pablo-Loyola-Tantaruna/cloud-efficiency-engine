@@ -51,6 +51,9 @@ func TestBigQueryBillingClient_ShouldMapUSDRows(t *testing.T) {
 	if result.TotalUSD != 126 {
 		t.Fatalf("expected 126 USD, got %f", result.TotalUSD)
 	}
+	if result.Scope != billing.ScopeProject {
+		t.Fatalf("expected project billing scope, got %q", result.Scope)
+	}
 	if result.Provider != domain.CloudProviderGCP {
 		t.Fatalf("expected GCP provider, got %q", result.Provider)
 	}

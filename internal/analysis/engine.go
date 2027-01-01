@@ -339,13 +339,21 @@ func (e *Engine) calculateAttribution(
 			err
 	}
 
-	cluster.MonthlyCostUSD =
-		monthlyCost
-
-	return e.costAttributor.Attribute(
-		workloads,
-		cluster,
-	)
+	basis := cost.CostBasisUnavailable
+	switch {
+	case actualCost.Scope == billing.ScopeCluster:
+		cluster.MonthlyCostUSD = monthlyCost
+		basis = cost.CostBasisClusterBilling
+	case cluster.MonthlyCostUSD > 0:
+		// Use an independently supplied cluster price, not the wider bill.
+		basis = cost.CostBasisClusterPrice
+	}
+	attribution, err := e.costAttributor.Attribute(workloads, cluster)
+	if err != nil {
+		return cost.AttributionReport{}, err
+	}
+	attribution.CostBasis = basis
+	return attribution, nil
 }
 
 func (e *Engine) getWorkloads(
@@ -675,9 +683,9 @@ func (e *Engine) calculateBillingSummary(report *AnalysisReport) error {
 	report.Summary.ActualCloudCostUSD = report.Billing.TotalUSD
 	report.Summary.MonthlyizedCloudCostUSD = &roundedMonthly
 	report.Summary.CostVarianceUSD = nil
-	if report.Namespace != "" {
-		// CostQuery has no namespace filter. A provider-wide bill is not
-		// comparable to the selected namespace's workload cost.
+	if report.Namespace != "" || report.Billing.Scope != billing.ScopeCluster {
+		// Neither a namespace inventory nor a broader or unknown billing
+		// scope establishes a comparable cluster-wide amount.
 		return nil
 	}
 

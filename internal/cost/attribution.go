@@ -72,7 +72,19 @@ type WorkloadCostAllocation struct {
 	MonthlyCostUSD float64 `json:"monthlyCostUsd"`
 }
 
+// AttributionCostBasis identifies whether the monetary allocation has cluster-specific evidence.
+type AttributionCostBasis string
+
+const (
+	CostBasisUnavailable    AttributionCostBasis = "UNAVAILABLE"
+	CostBasisClusterPrice   AttributionCostBasis = "CLUSTER_PRICE"
+	CostBasisClusterBilling AttributionCostBasis = "CLUSTER_BILLING"
+)
+
 type AttributionReport struct {
+	// UNAVAILABLE means numeric monetary fields are placeholders, not observed zero costs.
+	CostBasis AttributionCostBasis `json:"costBasis,omitempty"`
+
 	GeneratedAt time.Time `json:"generatedAt"`
 
 	Cluster ClusterCapacity `json:"cluster"`
@@ -82,6 +94,10 @@ type AttributionReport struct {
 	AllocatedCostUSD float64 `json:"allocatedCostUsd"`
 
 	UnallocatedCostUSD float64 `json:"unallocatedCostUsd"`
+}
+
+func (report AttributionReport) HasKnownCostBasis() bool {
+	return report.CostBasis == CostBasisClusterPrice || report.CostBasis == CostBasisClusterBilling
 }
 
 type CostAttributor struct {
@@ -149,11 +165,11 @@ func (a *CostAttributor) Attribute(
 			)
 	}
 
-	if cluster.MonthlyCostUSD < 0 {
+	if cluster.MonthlyCostUSD < 0 || math.IsNaN(cluster.MonthlyCostUSD) || math.IsInf(cluster.MonthlyCostUSD, 0) {
 
 		return AttributionReport{},
 			fmt.Errorf(
-				"cluster monthly cost must not be negative",
+				"cluster monthly cost must be finite and nonnegative",
 			)
 	}
 
@@ -170,6 +186,10 @@ func (a *CostAttributor) Attribute(
 			),
 		}
 
+	report.CostBasis = CostBasisUnavailable
+	if cluster.MonthlyCostUSD > 0 {
+		report.CostBasis = CostBasisClusterPrice
+	}
 	var observedCPU, observedMemory int64
 	for _, workload := range workloads {
 		cpuRequest, memoryRequest, err := TotalWorkloadRequests(workload)

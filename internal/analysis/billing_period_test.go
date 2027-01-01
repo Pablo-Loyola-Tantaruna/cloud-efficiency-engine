@@ -70,7 +70,7 @@ func TestBillingPeriodVarianceReconcilesMonthlyBasis(t *testing.T) {
 		{"fractional-run-rate", 168, 100, 434.52, -295.48},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			report, err := analyzeBillingPeriod(t, "", billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(tc.hours * time.Hour), Currency: "USD", TotalUSD: tc.total})
+			report, err := analyzeBillingPeriod(t, "", billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(tc.hours * time.Hour), Currency: "USD", TotalUSD: tc.total, Scope: billing.ScopeCluster})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +128,7 @@ func TestBillingPeriodVarianceRejectsInvalidProviderPeriod(t *testing.T) {
 
 func TestNamespaceBillingVarianceRemainsUnavailableAfterRoundTrip(t *testing.T) {
 	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
-	report, err := analyzeBillingPeriod(t, "demo", billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 48})
+	report, err := analyzeBillingPeriod(t, "demo", billing.CostReport{Provider: domain.CloudProviderAWS, Start: start, End: start.Add(24 * time.Hour), Currency: "USD", TotalUSD: 48, Scope: billing.ScopeCluster})
 	if err != nil {
 		t.Fatal(err)
 	}

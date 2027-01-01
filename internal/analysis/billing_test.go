@@ -39,7 +39,7 @@ func TestEngineCalculateBillingSummary(
 				CurrentMonthlyCostUSD: 1000,
 			},
 
-			Billing: &billing.CostReport{
+			Billing: &billing.CostReport{Scope: billing.ScopeCluster,
 				Provider: domain.CloudProviderAWS,
 
 				Start: time.Date(

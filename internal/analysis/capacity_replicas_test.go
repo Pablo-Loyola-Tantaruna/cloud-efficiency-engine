@@ -43,7 +43,7 @@ func TestUnscopedCapacityUsesReplicaDemand(t *testing.T) {
 					if tc.suggestedCPU > 0 {
 						w.Recommendations = []domain.Recommendation{{Confidence: tc.confidence, ResourceMetricsAreTotals: tc.totals, SuggestedCPURequestMillicores: tc.suggestedCPU, SuggestedMemoryRequestBytes: tc.suggestedMemory}}
 					}
-					report := AnalysisReport{Context: domain.AnalysisContext{ClusterName: "cluster"}, Workloads: []WorkloadAnalysis{w}, Attribution: &cost.AttributionReport{Cluster: cluster}}
+					report := AnalysisReport{Context: domain.AnalysisContext{ClusterName: "cluster"}, Workloads: []WorkloadAnalysis{w}, Attribution: &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice, Cluster: cluster}}
 					assertReplicaCapacityReport(t, report, rule, tc.wantNodes)
 				})
 			}
@@ -105,7 +105,7 @@ func TestInvalidCapacityReplicaDemandPreservesWorkloadAdvice(t *testing.T) {
 						{Workload: domain.WorkloadMetrics{Name: "valid", NodeGroup: "general", Replicas: 1, CPURequestMillicores: 1000, MemoryRequestBytes: gib}, Recommendations: []domain.Recommendation{{Rule: "WORKLOAD", Actionable: true, AnnualizedSavingsUSD: 100}}},
 						{Workload: invalid},
 					}
-					attribution := &cost.AttributionReport{Cluster: cost.ClusterCapacity{NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: 400, NodeGroups: topology.groups}}
+					attribution := &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice, Cluster: cost.ClusterCapacity{NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: 400, NodeGroups: topology.groups}}
 					got := buildTopRecommendations(workloads, "cluster", attribution)
 					if len(got) != 1 || got[0].Rule != "WORKLOAD" {
 						t.Fatalf("expected only unrelated workload advice: %+v", got)

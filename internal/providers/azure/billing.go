@@ -112,7 +112,7 @@ func mapAzureCostManagementResponse(
 	service string,
 ) (billing.CostReport, error) {
 	report := billing.CostReport{
-		Provider: domain.CloudProviderAzure, Start: start, End: end, Currency: azureBillingCurrency,
+		Provider: domain.CloudProviderAzure, Scope: billing.ScopeAccount, Start: start, End: end, Currency: azureBillingCurrency,
 		Periods: []billing.CostPeriod{}, Estimated: false,
 	}
 	properties := response.QueryResult.Properties

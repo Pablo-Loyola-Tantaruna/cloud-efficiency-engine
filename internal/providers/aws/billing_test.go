@@ -277,6 +277,13 @@ func TestCostExplorerBillingUsesConfiguredAccountScope(t *testing.T) {
 			if err != nil || report.TotalUSD != 12.50 {
 				t.Fatalf("unexpected report %#v / %v", report, err)
 			}
+			wantScope := billing.ScopeCredentialVisible
+			if tc.account != "" {
+				wantScope = billing.ScopeAccount
+			}
+			if report.Scope != wantScope {
+				t.Fatalf("billing scope = %q, want %q", report.Scope, wantScope)
+			}
 			want := &costexplorer.GetCostAndUsageInput{TimePeriod: &types.DateInterval{Start: aws.String("2026-08-01"), End: aws.String("2026-08-02")}, Granularity: types.GranularityDaily, Metrics: []string{"AmortizedCost"}, GroupBy: []types.GroupDefinition{{Type: types.GroupDefinitionTypeDimension, Key: aws.String("SERVICE")}}, Filter: tc.want}
 			if mock.calls != 1 || !reflect.DeepEqual(mock.input, want) {
 				t.Fatalf("expected exactly one scoped query: calls=%d got %#v want %#v", mock.calls, mock.input, want)

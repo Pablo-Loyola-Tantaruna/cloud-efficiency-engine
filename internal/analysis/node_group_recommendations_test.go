@@ -23,7 +23,7 @@ func TestBuildTopRecommendations_ShouldIncludeNodeGroupRightsizing(t *testing.T)
 		},
 	}
 
-	attribution := &cost.AttributionReport{
+	attribution := &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice,
 		Cluster: cost.ClusterCapacity{
 			NodeCount:             4,
 			CPUCapacityMillicores: 8000,
@@ -67,7 +67,7 @@ func TestBuildTopRecommendations_ShouldIgnoreAmbiguousNodeGroupPlacement(t *test
 		},
 	}
 
-	attribution := &cost.AttributionReport{
+	attribution := &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice,
 		Cluster: cost.ClusterCapacity{
 			NodeCount:             4,
 			CPUCapacityMillicores: 8000,
@@ -107,7 +107,7 @@ func TestAnalysisReportDoesNotDiscardWorkloadsInSameNodeGroup(t *testing.T) {
 			CPURequestMillicores: 500, MemoryRequestBytes: 1024 * 1024 * 1024,
 		}},
 	}
-	attribution := &cost.AttributionReport{
+	attribution := &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice,
 		Cluster: cost.ClusterCapacity{
 			NodeCount: 4, CPUCapacityMillicores: 8000,
 			MemoryCapacityBytes: 16 * 1024 * 1024 * 1024,
@@ -156,7 +156,7 @@ func TestAnalysisReportPreservesDirectNodeGroupPrices(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			group := cost.NodeGroupCapacity{Name: "general", NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: tc.monthly, HourlyCostUSD: tc.hourly, PricingSource: tc.source}
-			source := AnalysisReport{Context: domain.AnalysisContext{ClusterName: "cluster"}, Workloads: []WorkloadAnalysis{{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "api", NodeGroup: group.Name, ResourceMetricsAreTotals: true, CPURequestMillicores: 1500, MemoryRequestBytes: 3 * gib}}}, Attribution: &cost.AttributionReport{Cluster: cost.ClusterCapacity{NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: 400, NodeGroups: []cost.NodeGroupCapacity{group}}}}
+			source := AnalysisReport{Context: domain.AnalysisContext{ClusterName: "cluster"}, Workloads: []WorkloadAnalysis{{Workload: domain.WorkloadMetrics{Namespace: "demo", Name: "api", NodeGroup: group.Name, ResourceMetricsAreTotals: true, CPURequestMillicores: 1500, MemoryRequestBytes: 3 * gib}}}, Attribution: &cost.AttributionReport{CostBasis: cost.CostBasisClusterPrice, Cluster: cost.ClusterCapacity{NodeCount: 4, CPUCapacityMillicores: 8000, MemoryCapacityBytes: 16 * gib, MonthlyCostUSD: 400, NodeGroups: []cost.NodeGroupCapacity{group}}}}
 			payload, err := json.Marshal(source)
 			if err != nil {
 				t.Fatal(err)

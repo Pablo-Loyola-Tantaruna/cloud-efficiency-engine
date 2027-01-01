@@ -55,9 +55,9 @@ type AnalysisSummary struct {
 	// It is omitted when billing is unavailable, and is not a new invoice amount.
 	MonthlyizedCloudCostUSD *float64 `json:"monthlyizedCloudCostUsd,omitempty"`
 
-	// CostVarianceUSD compares monthlyized billing with an unscoped monthly
-	// workload model. Namespace-only reports with billing have no comparable
-	// amount, so the variance is null rather than zero or a cross-scope delta.
+	// CostVarianceUSD compares cluster-scoped monthlyized billing with an
+	// unscoped monthly workload model. Wider or unknown billing scope and
+	// namespace-only inventory have no comparable amount.
 	CostVarianceUSD *float64 `json:"costVarianceUsd"`
 }
 
@@ -95,17 +95,15 @@ func (report AnalysisReport) MarshalJSON() ([]byte, error) {
 	type alias AnalysisReport
 
 	copy := alias(report)
-	capacityAttribution := report.Attribution
+	copy.Attribution = attributionWithComparableCost(report.Attribution, report.Billing)
+	capacityAttribution := copy.Attribution
+	if report.Billing != nil && (report.Namespace != "" || report.Billing.Scope != billing.ScopeCluster) {
+		copy.Summary.CostVarianceUSD = nil
+	}
 	if report.Namespace != "" {
-		// Capacity and billing may describe the entire cluster, but the
-		// workload inventory does not. Preserve attribution for inspection
-		// without treating omitted namespace demand as removable capacity.
+		// Preserve physical attribution without treating omitted namespace
+		// demand as removable capacity.
 		capacityAttribution = nil
-		if report.Billing != nil {
-			// Also suppress stale cross-scope values when reserializing a
-			// previously generated report with known namespace scope.
-			copy.Summary.CostVarianceUSD = nil
-		}
 	}
 	copy.TopRecommendations = buildTopRecommendations(
 		report.Workloads,
@@ -114,4 +112,31 @@ func (report AnalysisReport) MarshalJSON() ([]byte, error) {
 	)
 
 	return json.Marshal(copy)
+}
+
+// Legacy reports can contain monetary allocations derived from an unidentified
+// billing scope. Reject that inference while retaining physical evidence and
+// independently supplied node-group prices. Never mutate the input report.
+func attributionWithComparableCost(attribution *cost.AttributionReport, bill *billing.CostReport) *cost.AttributionReport {
+	if attribution == nil {
+		return nil
+	}
+	if attribution.HasKnownCostBasis() &&
+		(attribution.CostBasis != cost.CostBasisClusterBilling || (bill != nil && bill.Scope == billing.ScopeCluster)) {
+		return attribution
+	}
+	result := *attribution
+	result.CostBasis = cost.CostBasisUnavailable
+	result.Cluster.MonthlyCostUSD = 0
+	result.Cluster.PricingSource = ""
+	result.AllocatedCostUSD = 0
+	result.UnallocatedCostUSD = 0
+	if attribution.Workloads != nil {
+		result.Workloads = append([]cost.WorkloadCostAllocation{}, attribution.Workloads...)
+	}
+	for i := range result.Workloads {
+		result.Workloads[i].AllocatedCostUSD = 0
+		result.Workloads[i].MonthlyCostUSD = 0
+	}
+	return &result
 }

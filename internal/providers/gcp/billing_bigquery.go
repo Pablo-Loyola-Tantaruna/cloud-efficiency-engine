@@ -119,6 +119,7 @@ func (c *BigQueryBillingClient) GetCostWithContext(
 
 	report := billing.CostReport{
 		Provider: domain.CloudProviderGCP,
+		Scope:    billing.ScopeProject,
 		Start:    query.Start.UTC(),
 		End:      query.End.UTC(),
 		Currency: "USD",
