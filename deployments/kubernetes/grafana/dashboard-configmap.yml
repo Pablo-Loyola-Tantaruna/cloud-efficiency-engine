@@ -187,7 +187,7 @@ data:
         {
           "type": "stat",
           "title": "Analysis Success Rate",
-          "description": "Percentage of successful analysis executions over the recent observation window.",
+          "description": "Percentage of successful scheduled analyses since the scheduler started.",
           "gridPos": {
             "h": 5,
             "w": 6,
@@ -196,7 +196,7 @@ data:
           },
           "targets": [
             {
-              "expr": "cee:analysis_success_rate * 100",
+              "expr": "cee:analysis_success_rate",
               "refId": "A"
             }
           ],
@@ -244,7 +244,7 @@ data:
           },
           "targets": [
             {
-              "expr": "cee:http_error_rate * 100",
+              "expr": "cee:http_error_rate",
               "legendFormat": "error %",
               "refId": "A"
             }

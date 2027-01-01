@@ -96,7 +96,7 @@ spec:
               time()
               -
               cee_scheduler_last_success_timestamp
-            ) > 3600
+            ) > bool 3600
 
         - record: cee:optimization_coverage_percentage
           expr: |

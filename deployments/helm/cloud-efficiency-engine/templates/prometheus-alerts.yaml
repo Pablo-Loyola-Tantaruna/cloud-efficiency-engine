@@ -24,6 +24,18 @@ spec:
             summary: "Cloud Efficiency analysis is stale"
             description: "No successful scheduled analysis has completed for more than one hour."
 
+        - alert: CloudEfficiencyNoSuccessfulAnalysis
+          expr: |
+            (cee_scheduler_runs_total > 0)
+            unless (cee_scheduler_success_total > 0)
+          for: 15m
+          labels:
+            severity: critical
+            category: observability
+          annotations:
+            summary: "Cloud Efficiency has no successful scheduled analysis"
+            description: "The scheduler has attempted analysis for this namespace but has not completed a successful run."
+
         - alert: CloudEfficiencySchedulerFailures
           expr: |
             rate(
