@@ -163,11 +163,25 @@ func (a *CostAttributor) Attribute(
 			),
 		}
 
+	var observedCPU, observedMemory int64
 	for _, workload := range workloads {
 		cpuRequest, memoryRequest, err := TotalWorkloadRequests(workload)
 		if err != nil {
 			return AttributionReport{}, err
 		}
+
+		// Negative inputs already allocate zero; they cannot offset positive
+		// demand or hide a mismatch between the inventory and capacity.
+		cpuDemand := max(int64(0), cpuRequest)
+		memoryDemand := max(int64(0), memoryRequest)
+		if cpuDemand > cluster.CPUCapacityMillicores-observedCPU {
+			return AttributionReport{}, fmt.Errorf("observed CPU requests exceed cluster capacity; cost attribution is unavailable")
+		}
+		if memoryDemand > cluster.MemoryCapacityBytes-observedMemory {
+			return AttributionReport{}, fmt.Errorf("observed memory requests exceed cluster capacity; cost attribution is unavailable")
+		}
+		observedCPU += cpuDemand
+		observedMemory += memoryDemand
 
 		cpuPercentage :=
 			allocationPercentage(

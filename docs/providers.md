@@ -46,6 +46,12 @@ The adapter translates cloud-specific APIs into the internal contracts. The anal
 
 Billing returns the actual cost for the requested period. Cost attribution combines that cost with provider capacity and workload metrics. Attribution uses normalized CPU and memory allocations and can report allocated and unallocated cost.
 
+When observed resource requests exceed available cluster capacity, for example
+during a rollout or when the metrics and capacity inventories disagree, the
+analysis fails instead of presenting an allocation that can exceed the
+modeled bill. The check applies to either resource, including namespace-scoped
+inventories. A partial inventory below capacity does not establish idle capacity.
+
 The provider-reported period total remains unchanged in `billing.totalUsd` and
 `summary.actualCloudCostUsd`. For comparison to the 730-hour workload cost
 model, `summary.monthlyizedCloudCostUsd` (when billing is available) extrapolates
