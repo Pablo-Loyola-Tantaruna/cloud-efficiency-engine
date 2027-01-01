@@ -2,6 +2,8 @@ package providers
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"cloud-efficiency-engine/internal/domain"
@@ -31,6 +33,25 @@ func requireUniqueWorkloadSeries[T any](metric string, rows []T, labels func(T) 
 		seen[key] = struct{}{}
 	}
 	return nil
+}
+
+// Workload totals represent nonnegative resource quantities. Keep the
+// generic scalar parser unchanged because callers of QueryInstant can use
+// signed or fractional values for other measurements.
+func parseWorkloadQuantity(raw []interface{}, replicas bool) (int64, error) {
+	value, err := parsePrometheusValue(raw)
+	if err != nil {
+		return 0, err
+	}
+	// 2^63 is the exclusive upper bound, exactly representable as float64.
+	// Comparing to a rounded float64(MaxInt64) with > would admit 2^63.
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value >= float64(1<<63) {
+		return 0, fmt.Errorf("workload quantity must be finite, nonnegative, and within int64 range")
+	}
+	if replicas && (math.Trunc(value) != value || value >= math.Ldexp(1, strconv.IntSize-1)) {
+		return 0, fmt.Errorf("replica count must be a whole number within int range")
+	}
+	return int64(value), nil
 }
 
 func mergeMetrics(cpuRequests []prometheusResult, cpuUsage []prometheusResult, memoryRequests []prometheusResult, memoryUsage []prometheusResult, replicas []prometheusResult) ([]domain.WorkloadMetrics, error) {
@@ -65,35 +86,35 @@ func mergeMetrics(cpuRequests []prometheusResult, cpuUsage []prometheusResult, m
 	}
 
 	for _, item := range cpuRequests {
-		value, err := parsePrometheusValue(item.Value)
+		value, err := parseWorkloadQuantity(item.Value, false)
 		if err != nil {
 			return nil, fmt.Errorf("parse CPU request for workload: %w", err)
 		}
-		getWorkload(item.Metric).metrics.CPURequestMillicores = int64(value)
+		getWorkload(item.Metric).metrics.CPURequestMillicores = value
 	}
 	for _, item := range cpuUsage {
-		value, err := parsePrometheusValue(item.Value)
+		value, err := parseWorkloadQuantity(item.Value, false)
 		if err != nil {
 			return nil, fmt.Errorf("parse CPU usage for workload: %w", err)
 		}
-		getWorkload(item.Metric).metrics.CPUUsageMillicores = int64(value)
+		getWorkload(item.Metric).metrics.CPUUsageMillicores = value
 	}
 	for _, item := range memoryRequests {
-		value, err := parsePrometheusValue(item.Value)
+		value, err := parseWorkloadQuantity(item.Value, false)
 		if err != nil {
 			return nil, fmt.Errorf("parse memory request for workload: %w", err)
 		}
-		getWorkload(item.Metric).metrics.MemoryRequestBytes = int64(value)
+		getWorkload(item.Metric).metrics.MemoryRequestBytes = value
 	}
 	for _, item := range memoryUsage {
-		value, err := parsePrometheusValue(item.Value)
+		value, err := parseWorkloadQuantity(item.Value, false)
 		if err != nil {
 			return nil, fmt.Errorf("parse memory usage for workload: %w", err)
 		}
-		getWorkload(item.Metric).metrics.MemoryUsageBytes = int64(value)
+		getWorkload(item.Metric).metrics.MemoryUsageBytes = value
 	}
 	for _, item := range replicas {
-		value, err := parsePrometheusValue(item.Value)
+		value, err := parseWorkloadQuantity(item.Value, true)
 		if err != nil {
 			return nil, fmt.Errorf("parse replicas for workload: %w", err)
 		}
