@@ -51,6 +51,11 @@ during a rollout or when the metrics and capacity inventories disagree, the
 analysis fails instead of presenting an allocation that can exceed the
 modeled bill. The check applies to either resource, including namespace-scoped
 inventories. A partial inventory below capacity does not establish idle capacity.
+The manual analysis endpoint keeps HTTP 500 and the existing `ANALYSIS_FAILED`
+code, with a CPU- or memory-specific diagnostic for this mismatch. Verify
+pending or rolling-out workloads and the capacity inventory before retrying.
+Other unexpected provider errors remain generic to avoid exposing internal
+implementation details.
 
 The provider-reported period total remains unchanged in `billing.totalUsd` and
 `summary.actualCloudCostUsd`. For comparison to the 730-hour workload cost

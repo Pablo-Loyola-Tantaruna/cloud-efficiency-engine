@@ -1,12 +1,19 @@
 package cost
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"time"
 
 	"cloud-efficiency-engine/internal/domain"
 )
+
+// ErrCPUCapacityMismatch indicates observed positive CPU demand exceeds cluster capacity.
+var ErrCPUCapacityMismatch = errors.New("observed CPU requests exceed cluster capacity; cost attribution is unavailable")
+
+// ErrMemoryCapacityMismatch indicates observed positive memory demand exceeds cluster capacity.
+var ErrMemoryCapacityMismatch = errors.New("observed memory requests exceed cluster capacity; cost attribution is unavailable")
 
 type ClusterCapacity struct {
 	CPUCapacityMillicores int64 `json:"cpuCapacityMillicores"`
@@ -175,10 +182,10 @@ func (a *CostAttributor) Attribute(
 		cpuDemand := max(int64(0), cpuRequest)
 		memoryDemand := max(int64(0), memoryRequest)
 		if cpuDemand > cluster.CPUCapacityMillicores-observedCPU {
-			return AttributionReport{}, fmt.Errorf("observed CPU requests exceed cluster capacity; cost attribution is unavailable")
+			return AttributionReport{}, ErrCPUCapacityMismatch
 		}
 		if memoryDemand > cluster.MemoryCapacityBytes-observedMemory {
-			return AttributionReport{}, fmt.Errorf("observed memory requests exceed cluster capacity; cost attribution is unavailable")
+			return AttributionReport{}, ErrMemoryCapacityMismatch
 		}
 		observedCPU += cpuDemand
 		observedMemory += memoryDemand
