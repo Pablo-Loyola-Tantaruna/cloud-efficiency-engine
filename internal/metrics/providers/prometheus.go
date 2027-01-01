@@ -75,10 +75,7 @@ func workloadMetricQuery(
 	namespace string,
 ) string {
 
-	return metric +
-		`{namespace="` +
-		namespace +
-		`"}`
+	return metric + `{namespace=` + strconv.Quote(namespace) + `}`
 }
 
 func (p *PrometheusProvider) query(

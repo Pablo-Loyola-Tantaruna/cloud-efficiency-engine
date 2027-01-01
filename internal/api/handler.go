@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ const (
 	minStepSeconds = 15
 	maxStepSeconds = 3600
 )
+
+var namespaceLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
 type Handler struct {
 	engine          AnalysisService
@@ -105,6 +108,12 @@ func (h *Handler) Analyze(
 		strings.TrimSpace(
 			request.Namespace,
 		)
+
+	if len(request.Namespace) > 63 || !namespaceLabel.MatchString(request.Namespace) {
+		writeError(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+			"namespace must be a valid Kubernetes DNS label", requestID)
+		return
+	}
 
 	if request.LookbackHours == 0 {
 
