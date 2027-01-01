@@ -15,6 +15,8 @@ The observability stack is intentionally split by signal and keeps the applicati
 
 The project already exposes domain-level FinOps metrics. This remains the source for alerting, recording rules and Grafana metrics panels.
 
+The `cee_http_requests_total` counter labels requests with registered HTTP route patterns, not individual resource IDs. Unmatched requests use `path="unmatched"`, and nonstandard HTTP methods use `method="OTHER"`. Existing fixed route labels, such as `/health` and `/api/v1/analyze`, remain unchanged.
+
 ### OpenTelemetry
 
 OpenTelemetry is the instrumentation API and protocol boundary. The application does not depend on Tempo, Jaeger or Elastic-specific SDKs.

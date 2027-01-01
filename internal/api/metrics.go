@@ -240,21 +240,32 @@ func metricsMiddleware(
 			duration :=
 				time.Since(start)
 
-			path :=
-				r.URL.Path
-
+			// ServeMux sets Pattern to the registered route, not a resource ID.
+			// Unmatched requests must not introduce arbitrary metric labels.
+			path := r.Pattern
 			if path == "" {
-				path = "/"
+				path = "unmatched"
 			}
 
 			metrics.RecordRequest(
-				r.Method,
+				metricMethod(r.Method),
 				path,
 				responseWriter.statusCode,
 				duration,
 			)
 		},
 	)
+}
+
+func metricMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodConnect,
+		http.MethodOptions, http.MethodTrace:
+		return method
+	default:
+		return "OTHER"
+	}
 }
 
 func MetricsHandler(

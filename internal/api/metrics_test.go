@@ -118,11 +118,9 @@ func TestHTTPMetrics_ShouldRecordMiddlewareRequest(
 			},
 		)
 
-	middleware :=
-		metricsMiddleware(
-			metrics,
-			handler,
-		)
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/analyze", handler)
+	middleware := metricsMiddleware(metrics, mux)
 
 	request :=
 		httptest.NewRequest(
@@ -210,11 +208,9 @@ func TestHTTPMetrics_ShouldRecordDefaultStatusAsOK(
 			},
 		)
 
-	middleware :=
-		metricsMiddleware(
-			metrics,
-			handler,
-		)
+	mux := http.NewServeMux()
+	mux.Handle("/health", handler)
+	middleware := metricsMiddleware(metrics, mux)
 
 	request :=
 		httptest.NewRequest(
