@@ -21,7 +21,8 @@ groups:
             label_replace(
               label_replace(
                 kube_pod_owner{
-                  owner_kind="ReplicaSet"
+                  owner_kind="ReplicaSet",
+                  owner_is_controller="true"
                 },
                 "replicaset",
                 "$1",
@@ -38,7 +39,8 @@ groups:
                     owner_name
                   ) (
                     kube_replicaset_owner{
-                      owner_kind="Deployment"
+                      owner_kind="Deployment",
+                      owner_is_controller="true"
                     }
                   )
                 ),

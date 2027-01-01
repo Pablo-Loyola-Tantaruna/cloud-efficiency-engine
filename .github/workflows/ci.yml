@@ -190,3 +190,7 @@ jobs:
         run: |
           python .github/scripts/test_alert_parity.py --helm-rendered rendered.yaml --output-dir "$RUNNER_TEMP/alert-parity"
           docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/alert-parity:/tests:ro" prom/prometheus:v3.5.0 test rules /tests/kubernetes-alert-tests.json /tests/helm-alert-tests.json
+      - name: Test workload controller ownership across metric rule sources
+        run: |
+          python .github/scripts/test_workload_ownership.py --helm-rendered rendered.yaml --output-dir "$RUNNER_TEMP/workload-ownership"
+          docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/workload-ownership:/tests:ro" prom/prometheus:v3.5.0 test rules /tests/docker-workload-tests.json /tests/helm-workload-tests.json /tests/kubernetes-workload-tests.json /tests/monitoring-workload-tests.json
