@@ -310,7 +310,8 @@ func parsePrometheusRangeValues(
 			len(values),
 		)
 
-	hasNonFinite := false
+	hasInvalidEvidence := false
+	seenTimestamps := make(map[float64]struct{}, len(values))
 	for _, value := range values {
 
 		if len(value) < 2 {
@@ -354,8 +355,10 @@ func parsePrometheusRangeValues(
 			)
 		}
 
-		if math.IsNaN(parsedValue) || math.IsInf(parsedValue, 0) {
-			hasNonFinite = true
+		_, repeatedTimestamp := seenTimestamps[rawTimestamp]
+		seenTimestamps[rawTimestamp] = struct{}{}
+		if repeatedTimestamp || math.IsNaN(parsedValue) || math.IsInf(parsedValue, 0) {
+			hasInvalidEvidence = true
 			continue
 		}
 
@@ -373,11 +376,11 @@ func parsePrometheusRangeValues(
 			)
 	}
 
-	// A nonfinite observation makes this resource series untrusted and
-	// cannot be represented in the JSON audit report. Omit the entire
-	// series rather than silently count fewer samples or reinterpret it
-	// as zero; other resource series remain available.
-	if hasNonFinite {
+	// Nonfinite observations and duplicate source timestamps make this
+	// resource series untrusted. Omit the entire series rather than
+	// silently change the evidence count or reinterpret a value as zero;
+	// other resource series remain available.
+	if hasInvalidEvidence {
 		return nil, nil
 	}
 
