@@ -220,6 +220,9 @@ components:
 
             Default: 168 hours.
             Maximum: 720 hours.
+            In combination with stepSeconds, the integer quotient of
+            lookbackHours * 3600 / stepSeconds must not exceed 11000
+            (the Prometheus range-query interval limit).
 
           example: 168
 
@@ -238,6 +241,8 @@ components:
             Default: 300 seconds.
             Minimum: 15 seconds.
             Maximum: 3600 seconds.
+            Increase the step or reduce the lookback if the interval limit
+            is exceeded. The API returns 400 before querying Prometheus.
 
           example: 300
 
