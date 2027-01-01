@@ -162,8 +162,8 @@ func (c *CostExplorerBillingClient) GetCost(
 		end = end.Add(24 * time.Hour)
 	}
 
-	startDate := start.Format("2006-01-02")
-	endDate := end.Format("2006-01-02")
+	startDate := start.Format(time.DateOnly)
+	endDate := end.Format(time.DateOnly)
 
 	input :=
 		&costexplorer.GetCostAndUsageInput{
@@ -310,7 +310,7 @@ func costExplorerDateOrDefault(value *string, fallback time.Time) time.Time {
 	if value == nil {
 		return fallback
 	}
-	parsed, err := time.Parse("2006-01-02", *value)
+	parsed, err := time.Parse(time.DateOnly, *value)
 	if err != nil {
 		return fallback
 	}
