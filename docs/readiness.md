@@ -15,7 +15,7 @@ Values are never included in the report.
 
 The defaults match `cmd/api`: Kubernetes provider, development environment,
 `cloud-efficiency-engine` namespace, local Prometheus on port 9090 and a
-15-minute analysis interval. For an explicitly scoped cloud preflight use
+15-minute analysis interval, 168-hour history window and 300-second resolution. For an explicitly scoped cloud preflight use
 synthetic values such as:
 
 ```sh
@@ -30,7 +30,14 @@ unconfirmed scope may select broader resources. This is a conservative
 configuration check, not a change to runtime provider behavior.
 The namespace must be a Kubernetes DNS label. Prometheus must be configured
 as an HTTP(S) base URL without embedded credentials, a query or a fragment;
-the analysis interval must be positive. Disabled authentication requires an explicit `ANALYSIS_ENVIRONMENT` of
+the analysis interval must be positive. Scheduled analysis reads
+`ANALYSIS_LOOKBACK_HOURS` (1–720, default 168) and `ANALYSIS_STEP_SECONDS`
+(15–3600, default 300). Their integer interval count
+`lookbackHours * 3600 / stepSeconds` must not exceed 11000. Invalid nonempty
+values fail preflight and API startup before connecting to providers.
+The Helm chart maps `analysis.lookbackHours` and `analysis.stepSeconds` to
+these settings; manual POST analysis retains its independent JSON defaults.
+Disabled authentication requires an explicit `ANALYSIS_ENVIRONMENT` of
 `development` or `test`, matching runtime startup. The general default
 environment does not authorize disabling authentication. Disabled mode is
 always reported as a warning or error.
