@@ -20,6 +20,8 @@ func TestCostAttributor_ShouldAllocateClusterCost(
 
 				Name: "api",
 
+				Replicas: 1,
+
 				CPURequestMillicores: 1000,
 
 				MemoryRequestBytes: 4 * 1024 * 1024 * 1024,
@@ -107,6 +109,8 @@ func TestCostAttributor_ShouldCalculateUnallocatedCost(
 				Namespace: "payments",
 
 				Name: "api",
+
+				Replicas: 1,
 
 				CPURequestMillicores: 500,
 
