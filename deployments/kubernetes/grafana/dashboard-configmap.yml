@@ -19,7 +19,7 @@ data:
         {
           "type": "stat",
           "title": "Current Monthly Cost",
-          "description": "Current estimated monthly infrastructure cost.",
+          "description": "Current estimated monthly workload cost from scheduled analyses.",
           "gridPos": {
             "h": 5,
             "w": 6,
@@ -28,7 +28,7 @@ data:
           },
           "targets": [
             {
-              "expr": "cee_current_monthly_cost_usd",
+              "expr": "sum(cee_current_monthly_cost_usd{cee_metrics_source=\"finops\"})",
               "refId": "A"
             }
           ],
@@ -43,7 +43,7 @@ data:
         {
           "type": "stat",
           "title": "Optimized Monthly Cost",
-          "description": "Estimated monthly cost after applying recommendations.",
+          "description": "Estimated monthly cost after applying recommendations from scheduled analyses.",
           "gridPos": {
             "h": 5,
             "w": 6,
@@ -52,7 +52,7 @@ data:
           },
           "targets": [
             {
-              "expr": "cee_optimized_monthly_cost_usd",
+              "expr": "sum(cee_optimized_monthly_cost_usd{cee_metrics_source=\"finops\"})",
               "refId": "A"
             }
           ],
@@ -67,7 +67,7 @@ data:
         {
           "type": "stat",
           "title": "Potential Monthly Savings",
-          "description": "Estimated monthly savings opportunity.",
+          "description": "Estimated monthly savings opportunity from scheduled analyses.",
           "gridPos": {
             "h": 5,
             "w": 6,
@@ -76,7 +76,7 @@ data:
           },
           "targets": [
             {
-              "expr": "cee_potential_savings_usd",
+              "expr": "sum(cee_potential_savings_usd{cee_metrics_source=\"finops\"})",
               "refId": "A"
             }
           ],
@@ -260,7 +260,7 @@ data:
         {
           "type": "timeseries",
           "title": "Monthly Savings Opportunity",
-          "description": "Current potential savings value over time.",
+          "description": "Current scheduled potential savings value over time.",
           "gridPos": {
             "h": 8,
             "w": 12,
@@ -269,7 +269,7 @@ data:
           },
           "targets": [
             {
-              "expr": "cee_potential_savings_usd",
+              "expr": "sum(cee_potential_savings_usd{cee_metrics_source=\"finops\"})",
               "legendFormat": "potential savings",
               "refId": "A"
             }

@@ -19,12 +19,19 @@ spec:
 
     - port: http
       path: /metrics
+      relabelings:
+        - targetLabel: cee_metrics_source
+          replacement: api
       interval: 15s
       scrapeTimeout: 10s
       scheme: http
 
     - port: http
       path: /metrics/finops
+      honorLabels: true
+      relabelings:
+        - targetLabel: cee_metrics_source
+          replacement: finops
       interval: 15s
       scrapeTimeout: 10s
       scheme: http

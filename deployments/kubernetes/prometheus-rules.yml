@@ -79,12 +79,12 @@ spec:
           expr: |
             (
               sum(
-                cee_potential_savings_usd
+                cee_potential_savings_usd{cee_metrics_source="finops"}
               )
               /
               clamp_min(
                 sum(
-                  cee_current_monthly_cost_usd
+                  cee_current_monthly_cost_usd{cee_metrics_source="finops"}
                 ),
                 0.000001
               )

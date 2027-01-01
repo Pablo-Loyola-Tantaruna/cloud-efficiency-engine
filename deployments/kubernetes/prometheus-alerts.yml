@@ -38,7 +38,7 @@ spec:
 
         - alert: CloudEfficiencyHighSavingsOpportunity
           expr: |
-            cee_potential_savings_usd >= 1000
+            cee_potential_savings_usd{cee_metrics_source="finops"} >= 1000
           for: 10m
           labels:
             severity: warning
@@ -49,7 +49,7 @@ spec:
 
         - alert: CloudEfficiencyCriticalSavingsOpportunity
           expr: |
-            cee_potential_savings_usd >= 5000
+            cee_potential_savings_usd{cee_metrics_source="finops"} >= 5000
           for: 10m
           labels:
             severity: critical

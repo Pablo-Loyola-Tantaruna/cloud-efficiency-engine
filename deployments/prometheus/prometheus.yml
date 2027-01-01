@@ -17,9 +17,13 @@ scrape_configs:
     static_configs:
       - targets:
           - cloud-efficiency-engine:8080
+        labels:
+          cee_metrics_source: api
 
   - job_name: cloud-efficiency-engine-finops
     metrics_path: /metrics/finops
     static_configs:
       - targets:
           - cloud-efficiency-engine:8080
+        labels:
+          cee_metrics_source: finops

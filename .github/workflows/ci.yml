@@ -177,3 +177,8 @@ jobs:
             --namespace cloud-efficiency \
             > rendered.yaml
           test -s rendered.yaml
+      - name: Test scheduled FinOps query isolation
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary :all: PyYAML==6.0.3
+          python .github/scripts/test_finops_sources.py --helm-rendered rendered.yaml > "$RUNNER_TEMP/finops-sources.json"
+          docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/finops-sources.json:/tests/finops-sources.json:ro" prom/prometheus:v3.5.0 test rules /tests/finops-sources.json

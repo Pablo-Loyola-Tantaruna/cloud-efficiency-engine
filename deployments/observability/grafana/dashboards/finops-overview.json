@@ -40,7 +40,7 @@
       "title": "Potential monthly savings",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "sum by (namespace) (cee_potential_savings_usd)", "legendFormat": "{{namespace}}"}],
+      "targets": [{"expr": "sum by (namespace) (cee_potential_savings_usd{cee_metrics_source=\"finops\"})", "legendFormat": "{{namespace}}"}],
       "fieldConfig": {"defaults": {"unit": "currencyUSD"}, "overrides": []}
     },
     {
