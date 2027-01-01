@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"cloud-efficiency-engine/internal/analysis"
 	"cloud-efficiency-engine/internal/domain"
@@ -756,5 +757,45 @@ func TestAPI_Analyze_DefaultScope(t *testing.T) {
 	want := domain.NormalizeAnalysisContext(domain.AnalysisContext{})
 	if w.Code != http.StatusOK || engine.calls != 1 || engine.options.Context != want {
 		t.Fatalf("want default scope %+v, got %+v with HTTP %d", want, engine.options.Context, w.Code)
+	}
+}
+
+func TestAPI_Analyze_HistoricalResolutionLimit(t *testing.T) {
+	tests := []struct {
+		name, body  string
+		hours, step int
+		allowed     bool
+	}{
+		{"defaults", `{"namespace":"demo"}`, 168, 300, true},
+		{"maximum accepted interval count", `{"namespace":"demo","lookbackHours":55,"stepSeconds":18}`, 55, 18, true},
+		{"floor division boundary", `{"namespace":"demo","lookbackHours":657,"stepSeconds":215}`, 657, 215, true},
+		{"one interval over limit", `{"namespace":"demo","lookbackHours":327,"stepSeconds":107}`, 327, 107, false},
+		{"maximum window at min step", `{"namespace":"demo","lookbackHours":720,"stepSeconds":15}`, 720, 15, false},
+		{"maximum window at default step", `{"namespace":"demo","lookbackHours":720,"stepSeconds":300}`, 720, 300, true},
+		{"default window at min step", `{"namespace":"demo","stepSeconds":15}`, 168, 15, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := &mockAnalysisService{report: &analysis.AnalysisReport{}}
+			router := NewRouter(NewHandler(engine, nil), NewLogger(), NewHTTPMetrics(), NewAnalysisMetrics())
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/analyze", strings.NewReader(tc.body)))
+			if !tc.allowed {
+				if w.Code != http.StatusBadRequest || engine.calls != 0 ||
+					!strings.Contains(w.Body.String(), ErrCodeInvalidRequest) ||
+					!strings.Contains(w.Body.String(), "increase stepSeconds or reduce lookbackHours") {
+					t.Fatalf("expected helpful rejection before engine invocation, got %d (%d calls): %s",
+						w.Code, engine.calls, w.Body.String())
+				}
+				return
+			}
+			if w.Code != http.StatusOK || engine.calls != 1 {
+				t.Fatalf("expected accepted request, got %d (%d calls): %s", w.Code, engine.calls, w.Body.String())
+			}
+			if engine.options.End.Sub(engine.options.Start) != time.Duration(tc.hours)*time.Hour ||
+				engine.options.Step != time.Duration(tc.step)*time.Second {
+				t.Fatalf("validated history was changed: %+v", engine.options)
+			}
+		})
 	}
 }

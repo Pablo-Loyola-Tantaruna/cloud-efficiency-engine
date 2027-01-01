@@ -20,6 +20,9 @@ const (
 
 	minStepSeconds = 15
 	maxStepSeconds = 3600
+
+	// Prometheus query_range rejects end.Sub(start)/step > 11000.
+	maxHistoryStepIntervals = 11000
 )
 
 var namespaceLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
@@ -156,6 +159,15 @@ func (h *Handler) Analyze(
 			requestID,
 		)
 
+		return
+	}
+
+	// Both fields have been defaulted and range-checked, so division is safe.
+	// Match Prometheus' integer interval count rather than inclusive sample count.
+	if request.LookbackHours*3600/request.StepSeconds > maxHistoryStepIntervals {
+		writeError(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+			"lookbackHours and stepSeconds exceed 11000 history intervals; increase stepSeconds or reduce lookbackHours",
+			requestID)
 		return
 	}
 
