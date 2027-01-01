@@ -63,6 +63,7 @@ func TestReportDoesNotReadSecretsOrEchoValues(t *testing.T) {
 		"CLOUD_CLUSTER_NAME": "private-cluster-marker", "ANALYSIS_NAMESPACE": "private-namespace-marker",
 		"PROMETHEUS_URL":    "https://user:private-password-marker@example.invalid",
 		"ANALYSIS_INTERVAL": "private-bad-duration-marker", "FINOPS_AUTH_MODE": "",
+		"ANALYSIS_LOOKBACK_HOURS": "private-bad-history-marker", "ANALYSIS_STEP_SECONDS": "",
 	}
 	var output bytes.Buffer
 	valid, err := run(func(name string) string {
@@ -88,5 +89,49 @@ func scoped(provider string) map[string]string {
 	return map[string]string{
 		"CLOUD_PROVIDER": provider, "CLOUD_ACCOUNT_ID": "synthetic-account",
 		"CLOUD_REGION": "synthetic-region", "CLOUD_CLUSTER_NAME": "synthetic-cluster",
+	}
+}
+
+func TestScheduledHistoryConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, hours, step string
+		valid             bool
+	}{
+		{"defaults", "", "", true},
+		{"custom", "48", "60", true},
+		{"boundary", "55", "18", true},
+		{"fractional boundary", "657", "215", true},
+		{"malformed", "not-an-integer", "300", false},
+		{"zero", "0", "300", false},
+		{"negative step", "48", "-1", false},
+		{"excess resolution", "720", "15", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := inspect(func(name string) string {
+				switch name {
+				case "ANALYSIS_LOOKBACK_HOURS":
+					return tc.hours
+				case "ANALYSIS_STEP_SECONDS":
+					return tc.step
+				default:
+					return ""
+				}
+			})
+			if result.Valid != tc.valid {
+				t.Fatalf("valid=%t, want %t: %+v", result.Valid, tc.valid, result.Checks)
+			}
+			found := false
+			for _, check := range result.Checks {
+				if check.Setting == "ANALYSIS_HISTORY" {
+					found = true
+					if (check.Status == "ok") != tc.valid {
+						t.Fatalf("unexpected history status: %+v", check)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("missing analysis history check")
+			}
+		})
 	}
 }

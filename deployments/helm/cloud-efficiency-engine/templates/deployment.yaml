@@ -91,6 +91,12 @@ spec:
             - name: ANALYSIS_INTERVAL
               value: {{ .Values.env.analysisInterval | quote }}
 
+            - name: ANALYSIS_LOOKBACK_HOURS
+              value: {{ .Values.analysis.lookbackHours | quote }}
+
+            - name: ANALYSIS_STEP_SECONDS
+              value: {{ .Values.analysis.stepSeconds | quote }}
+
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
 

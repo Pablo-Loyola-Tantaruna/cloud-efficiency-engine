@@ -15,6 +15,7 @@ import (
 	"cloud-efficiency-engine/internal/analysis/optimizer"
 	"cloud-efficiency-engine/internal/analysis/resolver"
 	"cloud-efficiency-engine/internal/analysis/rules"
+	"cloud-efficiency-engine/internal/analysisconfig"
 	"cloud-efficiency-engine/internal/api"
 	rediscache "cloud-efficiency-engine/internal/cache/redis"
 	"cloud-efficiency-engine/internal/cost"
@@ -34,8 +35,6 @@ import (
 )
 
 const (
-	defaultLookbackHours    = 7 * 24
-	defaultHistoryStep      = 5 * time.Minute
 	defaultHoursPerMonth    = 730.0
 	defaultAnalysisInterval = 15 * time.Minute
 	defaultPrometheusURL    = "http://localhost:9090"
@@ -51,6 +50,12 @@ func main() {
 	}
 	if errors.Is(authErr, security.ErrAuthenticationDisabled) {
 		logger.Warn("finops_authentication_disabled", "warning", "explicit FINOPS_AUTH_MODE=disabled")
+	}
+
+	history, historyErr := analysisconfig.HistoryFromEnv(os.Getenv)
+	if historyErr != nil {
+		logger.Error("analysis_history_configuration_failed", "error", historyErr)
+		os.Exit(1)
 	}
 
 	tracingShutdown, tracingErr := observability.InitTracing(context.Background(), "cloud-efficiency-engine")
@@ -191,8 +196,8 @@ func main() {
 			Namespace:     analysisContextNamespace(),
 			Context:       analysisContext,
 			Interval:      analysisInterval,
-			LookbackHours: defaultLookbackHours,
-			Step:          defaultHistoryStep,
+			LookbackHours: history.LookbackHours,
+			Step:          time.Duration(history.StepSeconds) * time.Second,
 		},
 	)
 

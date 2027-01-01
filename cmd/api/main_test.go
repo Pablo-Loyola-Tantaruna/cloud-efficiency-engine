@@ -53,3 +53,43 @@ func TestStartupAuthBeforePersistence(t *testing.T) {
 		})
 	}
 }
+
+func TestStartupRejectsInvalidScheduledHistory(t *testing.T) {
+	if os.Getenv("CEE_TEST_HISTORY_HELPER") == "1" {
+		main()
+		return
+	}
+	for _, tc := range []struct {
+		name, hours, step string
+		invalid           bool
+	}{
+		{"invalid lookback", "bad", "300", true},
+		{"zero step", "48", "0", true},
+		{"excess resolution", "720", "15", true},
+		{"custom valid", "48", "60", false},
+		{"defaults", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStartupRejectsInvalidScheduledHistory$")
+			cmd.Env = []string{
+				"CEE_TEST_HISTORY_HELPER=1",
+				"FINOPS_AUTH_MODE=disabled", "ANALYSIS_ENVIRONMENT=development",
+				"DATABASE_URL=postgres://synthetic.invalid/db", "DB_MAX_CONNS=not-a-number",
+				"ANALYSIS_LOOKBACK_HOURS=" + tc.hours, "ANALYSIS_STEP_SECONDS=" + tc.step,
+			}
+			output, err := cmd.CombinedOutput()
+			text := string(output)
+			if tc.invalid {
+				if err == nil || !strings.Contains(text, "analysis_history_configuration_failed") ||
+					strings.Contains(text, "persistence_initialization_failed") {
+					t.Fatalf("invalid history must stop before persistence: %v, %s", err, text)
+				}
+			} else if err != nil || !strings.Contains(text, "persistence_initialization_failed") ||
+				strings.Contains(text, "analysis_history_configuration_failed") {
+				t.Fatalf("valid history should reach persistence sentinel: %v, %s", err, text)
+			}
+		})
+	}
+}

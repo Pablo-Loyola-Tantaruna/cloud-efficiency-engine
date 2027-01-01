@@ -8,21 +8,8 @@ import (
 	"time"
 
 	"cloud-efficiency-engine/internal/analysis"
+	"cloud-efficiency-engine/internal/analysisconfig"
 	"cloud-efficiency-engine/internal/domain"
-)
-
-const (
-	defaultLookbackHours = 168
-	defaultStepSeconds   = 300
-
-	minLookbackHours = 1
-	maxLookbackHours = 720
-
-	minStepSeconds = 15
-	maxStepSeconds = 3600
-
-	// Prometheus query_range rejects end.Sub(start)/step > 11000.
-	maxHistoryStepIntervals = 11000
 )
 
 var namespaceLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
@@ -121,53 +108,17 @@ func (h *Handler) Analyze(
 	if request.LookbackHours == 0 {
 
 		request.LookbackHours =
-			defaultLookbackHours
+			analysisconfig.DefaultLookbackHours
 	}
 
 	if request.StepSeconds == 0 {
 
 		request.StepSeconds =
-			defaultStepSeconds
+			analysisconfig.DefaultStepSeconds
 	}
 
-	if request.LookbackHours <
-		minLookbackHours ||
-		request.LookbackHours >
-			maxLookbackHours {
-
-		writeError(
-			w,
-			http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"lookbackHours must be between 1 and 720",
-			requestID,
-		)
-
-		return
-	}
-
-	if request.StepSeconds <
-		minStepSeconds ||
-		request.StepSeconds >
-			maxStepSeconds {
-
-		writeError(
-			w,
-			http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"stepSeconds must be between 15 and 3600",
-			requestID,
-		)
-
-		return
-	}
-
-	// Both fields have been defaulted and range-checked, so division is safe.
-	// Match Prometheus' integer interval count rather than inclusive sample count.
-	if request.LookbackHours*3600/request.StepSeconds > maxHistoryStepIntervals {
-		writeError(w, http.StatusBadRequest, ErrCodeInvalidRequest,
-			"lookbackHours and stepSeconds exceed 11000 history intervals; increase stepSeconds or reduce lookbackHours",
-			requestID)
+	if err := analysisconfig.ValidateHistory(request.LookbackHours, request.StepSeconds); err != nil {
+		writeError(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error(), requestID)
 		return
 	}
 

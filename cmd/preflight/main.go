@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"cloud-efficiency-engine/internal/analysisconfig"
 	"cloud-efficiency-engine/internal/domain"
 )
 
@@ -109,6 +110,12 @@ func inspect(lookup func(string) string) report {
 		add("ANALYSIS_INTERVAL", "error", "must be a positive Go duration")
 	} else {
 		add("ANALYSIS_INTERVAL", "ok", "positive analysis interval")
+	}
+
+	if _, err := analysisconfig.HistoryFromEnv(lookup); err != nil {
+		add("ANALYSIS_HISTORY", "error", err.Error())
+	} else {
+		add("ANALYSIS_HISTORY", "ok", "valid scheduled history window and resolution")
 	}
 
 	authMode := strings.ToLower(strings.TrimSpace(lookup("FINOPS_AUTH_MODE")))
