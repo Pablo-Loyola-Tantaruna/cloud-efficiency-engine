@@ -1,6 +1,7 @@
 package optimizer
 
 import (
+	"math"
 	"testing"
 
 	"cloud-efficiency-engine/internal/analysis/statistics"
@@ -203,5 +204,46 @@ func TestRecommendCPU_ShouldRespectMinimumRequest(
 			"expected minimum CPU request 100m, got %dm",
 			result.Recommended,
 		)
+	}
+}
+
+func TestRecommendLargeUsageNeverReducesRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		value       float64
+		granularity int64
+	}{
+		{"finite beyond int64", 1e20, 50},
+		{"margin multiplication overflow", math.MaxFloat64, 50},
+		{"granularity overflow", 1e18, math.MaxInt64},
+		{"no granularity", 1e20, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := DefaultOptimizationPolicy()
+			policy.CPUGranularityMillicores = tc.granularity
+			policy.MemoryGranularityBytes = tc.granularity
+			stats := statistics.ResourceStatistics{P95: tc.value, P99: tc.value, Samples: 1500}
+			cpu, err := RecommendCPU(1000, stats, policy)
+			if err != nil || cpu != nil {
+				t.Errorf("CPU: recommendation=%+v err=%v; high usage must not reduce the request", cpu, err)
+			}
+			memory, err := RecommendMemory(2*1024*1024*1024, stats, policy)
+			if err != nil || memory != nil {
+				t.Errorf("memory: recommendation=%+v err=%v; high usage must not reduce the request", memory, err)
+			}
+		})
+	}
+}
+
+func TestRecommendInvalidTargetReturnsError(t *testing.T) {
+	for _, value := range []float64{math.NaN(), -1, math.Inf(-1)} {
+		stats := statistics.ResourceStatistics{P95: value, P99: value, Samples: 1500}
+		policy := DefaultOptimizationPolicy()
+		if rec, err := RecommendCPU(1000, stats, policy); err == nil || rec != nil {
+			t.Errorf("CPU target %v: recommendation=%+v err=%v; expected error", value, rec, err)
+		}
+		if rec, err := RecommendMemory(2*1024*1024*1024, stats, policy); err == nil || rec != nil {
+			t.Errorf("memory target %v: recommendation=%+v err=%v; expected error", value, rec, err)
+		}
 	}
 }

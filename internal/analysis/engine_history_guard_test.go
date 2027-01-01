@@ -34,6 +34,7 @@ func TestEngineHistoricalEvidenceGuardsSnapshotRecommendations(t *testing.T) {
 		targetCPU                       int64
 	}{
 		{name: "trusted high usage vetoes both snapshots", trusted: true, cpu: samples(300, 950), memory: samples(300, float64(gib)*1.9)},
+		{name: "out of range finite historical usage vetoes reductions", trusted: true, cpu: samples(300, 1e20), memory: samples(300, 1e20)},
 		{name: "CPU veto does not hide absent memory", trusted: true, cpu: samples(300, 950), wantMemory: "MEMORY_OVERPROVISIONING"},
 		{name: "memory veto does not hide absent CPU", trusted: true, memory: samples(300, float64(gib)*1.9), wantCPU: "CPU_OVERPROVISIONING", targetCPU: 300},
 		{name: "sparse history does not veto advisory", cpu: samples(1, 950), memory: samples(1, float64(gib)*1.9), wantCPU: "CPU_OVERPROVISIONING", wantMemory: "MEMORY_OVERPROVISIONING", targetCPU: 300},

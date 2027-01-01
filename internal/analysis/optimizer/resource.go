@@ -53,17 +53,24 @@ func selectPercentile(
 func roundUp(
 	value float64,
 	granularity int64,
-) int64 {
-
-	if granularity <= 0 {
-		return int64(math.Ceil(value))
+) (int64, error) {
+	if math.IsNaN(value) || value < 0 {
+		return 0, fmt.Errorf("resource target must be non-negative")
 	}
 
-	rounded := math.Ceil(
-		value/float64(granularity),
-	) * float64(granularity)
+	rounded := math.Ceil(value)
+	if granularity > 0 {
+		rounded = math.Ceil(value/float64(granularity)) * float64(granularity)
+	}
 
-	return int64(rounded)
+	// float64(math.MaxInt64) is 2^63. Saturate before conversion so
+	// extreme usage (including overflow to +Inf) cannot become a small
+	// request. The saturated target is never below a valid current request.
+	if rounded >= float64(math.MaxInt64) {
+		return math.MaxInt64, nil
+	}
+
+	return int64(rounded), nil
 }
 
 func reductionPercentage(
@@ -121,10 +128,13 @@ func RecommendCPU(
 	target := percentileValue *
 		(1 + policy.CPUSafetyMargin)
 
-	recommended := roundUp(
+	recommended, err := roundUp(
 		target,
 		policy.CPUGranularityMillicores,
 	)
+	if err != nil {
+		return nil, err
+	}
 
 	if recommended < policy.MinCPURequestMillicores {
 		recommended =
@@ -210,10 +220,13 @@ func RecommendMemory(
 	target := percentileValue *
 		(1 + policy.MemorySafetyMargin)
 
-	recommended := roundUp(
+	recommended, err := roundUp(
 		target,
 		policy.MemoryGranularityBytes,
 	)
+	if err != nil {
+		return nil, err
+	}
 
 	if recommended < policy.MinMemoryRequestBytes {
 		recommended =
