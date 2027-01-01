@@ -101,10 +101,11 @@ func TestBuildTopRecommendations_ShouldIncludeClusterRightsizing(t *testing.T) {
 	workloads := []WorkloadAnalysis{
 		{
 			Workload: domain.WorkloadMetrics{
-				Namespace:            "payments",
-				Name:                 "api",
-				CPURequestMillicores: 10000,
-				MemoryRequestBytes:   20 * 1024 * 1024 * 1024,
+				Namespace:                "payments",
+				Name:                     "api",
+				ResourceMetricsAreTotals: true,
+				CPURequestMillicores:     10000,
+				MemoryRequestBytes:       20 * 1024 * 1024 * 1024,
 			},
 		},
 	}

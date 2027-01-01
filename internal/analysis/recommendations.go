@@ -28,14 +28,7 @@ func buildTopRecommendations(
 	}
 
 	if attribution != nil {
-		workloadViews := make([]capacityengine.WorkloadAnalysisView, 0, len(workloads))
-		for _, workload := range workloads {
-			workloadViews = append(workloadViews, capacityengine.WorkloadAnalysisView{
-				CurrentCPURequestMillicores: workload.Workload.CPURequestMillicores,
-				CurrentMemoryRequestBytes:   workload.Workload.MemoryRequestBytes,
-				Recommendations:             workload.Recommendations,
-			})
-		}
+		workloadViews, assignments := capacityViews(workloads)
 
 		if len(attribution.Cluster.NodeGroups) == 0 {
 			clusterRecommendation, err := capacityengine.BuildClusterRightsizingRecommendation(
@@ -64,24 +57,6 @@ func buildTopRecommendations(
 						float64(group.NodeCount) / float64(totalNodes)
 				}
 				groups = append(groups, group)
-			}
-
-			assignments := make([]capacityengine.NodeGroupWorkloadView, 0)
-			for _, workload := range workloads {
-				if workload.Workload.NodeGroup == "" {
-					continue
-				}
-
-				assignments = append(assignments, capacityengine.NodeGroupWorkloadView{
-					GroupName: workload.Workload.NodeGroup,
-					Workloads: []capacityengine.WorkloadAnalysisView{
-						{
-							CurrentCPURequestMillicores: workload.Workload.CPURequestMillicores,
-							CurrentMemoryRequestBytes:   workload.Workload.MemoryRequestBytes,
-							Recommendations:             workload.Recommendations,
-						},
-					},
-				})
 			}
 
 			nodeGroupRecommendations, groupErr :=
@@ -118,6 +93,25 @@ func buildTopRecommendations(
 	}
 
 	return recommendations
+}
+
+// Normalize effective demand once for both cluster and node-group models.
+// An invalid workload invalidates the capacity estimate, not the other
+// workload recommendations. Dropping only that workload would overstate spare capacity.
+func capacityViews(workloads []WorkloadAnalysis) ([]capacityengine.WorkloadAnalysisView, []capacityengine.NodeGroupWorkloadView) {
+	views := make([]capacityengine.WorkloadAnalysisView, 0, len(workloads))
+	assignments := make([]capacityengine.NodeGroupWorkloadView, 0)
+	for _, workload := range workloads {
+		view, err := capacityengine.NewEffectiveDemandView(workload.Workload, workload.Recommendations)
+		if err != nil {
+			return nil, nil
+		}
+		views = append(views, view)
+		if workload.Workload.NodeGroup != "" {
+			assignments = append(assignments, capacityengine.NodeGroupWorkloadView{GroupName: workload.Workload.NodeGroup, Workloads: []capacityengine.WorkloadAnalysisView{view}})
+		}
+	}
+	return views, assignments
 }
 
 func recommendationPriorityRank(

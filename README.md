@@ -95,6 +95,9 @@ per-replica inputs, requests are multiplied by the replica count (zero replicas
 contribute zero demand); observed totals are used unchanged, regardless of the
 desired replica count. These allocations remain estimates, not per-workload
 invoices.
+Cluster and node-group capacity models use the same total demand convention
+after applying trusted suggestions. A capacity estimate is omitted when a workload
+has an invalid replica count or its scaled request totals overflow.
 
 Example:
 
