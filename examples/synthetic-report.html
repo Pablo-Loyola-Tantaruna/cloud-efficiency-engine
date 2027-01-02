@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-mv+f3DfL0nFGmfJgwYp78N0htkhcvLbA2ivX1BzzmXQ='; base-uri 'none'; form-action 'none'">
+<title>Cloud Efficiency Engine | Synthetic demo</title>
+<style>
+:root {color-scheme:light; font-family:system-ui,sans-serif; color:#20344c; background:#eef3f8}
+body {max-width:68rem; margin:auto; padding:1.5rem; line-height:1.5}
+header,section,article {background:white; border:1px solid #d3deeb; border-radius:12px; padding:1.25rem; margin-bottom:1rem}
+h1,h2,h3 {line-height:1.2; overflow-wrap:anywhere}
+h1 {color:#112e50}
+.warning {border-left:5px solid #a56400; padding-left:1rem; color:#784400}
+.grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:1rem}
+.grid div {padding:1rem; background:#f1f6fb; border-radius:8px}
+strong {color:#164b82}
+dt {font-weight:600} dd {margin-left:0; margin-bottom:.6rem; overflow-wrap:anywhere}
+@media print {body {background:white; padding:0} article {break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+<h1>Cloud Efficiency Engine</h1>
+<p>Offline synthetic FinOps analysis &middot; 2027-01-02 00:23:56 UTC</p>
+<p class="warning"><strong>Synthetic data and illustrative prices only.</strong> These estimates are not actual cloud bills or realized savings. No actions were executed.</p>
+<p>Provider: kubernetes.</p>
+<p>Namespace: synthetic-demo. This is a partial workload inventory, not evidence for cluster capacity reduction.</p>
+</header>
+<section>
+<h2>Modeled monthly costs (USD)</h2>
+<div class="grid">
+<div>Current request cost<br><strong>$109.50</strong></div>
+<div>Optimized request cost<br><strong>$30.57</strong></div>
+<div>Potential savings<br><strong>$78.93 (72.08%)</strong></div>
+</div>
+<p>Workloads: 1 total; 1 with trusted optimization evidence; 0 advisory only; 0 insufficient data.</p>
+<p>Low-confidence exploratory estimates are not included in the optimized scenario. Individual recommendation impacts are shown for inspection and must not be added to the engine's summary.</p>
+</section>
+<section>
+<h2>Workload evidence and recommendations</h2>
+
+<article>
+<h3>synthetic-demo / example-api</h3>
+<p>Deployment &middot; ANALYZED &middot; 3 replicas</p>
+<p>Workload totals across observed pods; aggregate metrics do not establish a safe container mutation target.</p>
+<dl>
+<dt>CPU request / usage (m)</dt><dd>3000 / 600</dd>
+<dt>Memory request / usage (bytes)</dt><dd>6442450944 / 2202009600</dd>
+<dt>History samples</dt><dd>CPU: 577; memory: 577</dd>
+<dt>Workload cost estimate (USD/month)</dt><dd>Current $109.50; potential savings $78.93</dd>
+</dl>
+
+<h4>CPU_HISTORICAL_OPTIMIZATION</h4>
+<p>CPU request is above P95 historical usage with a 20% safety margin. Observed percentile: 600m.</p>
+<dl>
+<dt>Confidence / severity</dt><dd>MEDIUM / CRITICAL</dd>
+<dt>Engine actionable flag</dt><dd>Yes (not authorization to execute)</dd>
+<dt>Individual estimated impact (USD/month)</dt><dd>$65.70</dd>
+</dl>
+
+<h4>MEMORY_HISTORICAL_OPTIMIZATION</h4>
+<p>Memory request is above P99 historical usage with a 15% safety margin. Observed percentile: 2202009600 bytes.</p>
+<dl>
+<dt>Confidence / severity</dt><dd>MEDIUM / CRITICAL</dd>
+<dt>Engine actionable flag</dt><dd>No (not authorization to execute)</dd>
+<dt>Individual estimated impact (USD/month)</dt><dd>$13.23</dd>
+</dl>
+
+</article>
+
+</section>
+</body>
+</html>
